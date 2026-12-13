@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { platforms, solids, walls, type Vector } from './arena'
-import { dummy, maxHealth, staffTip, type Combat } from './combat'
+import { spellEffects, staffMagic } from './magic'
+import { step } from './movement'
+import { bolt, dummy, maxHealth, staffTip, type Combat } from './combat'
 import { expand, firstHit } from './collision'
 
 const cube = new THREE.BoxGeometry()
@@ -125,8 +127,8 @@ function buildWizard() {
   const shadow = 0x171536
   for (const x of [-0.16, 0.16]) {
     block(wizard, shadow, x, 0.18, 0, 0.2, 0.36, 0.26)
-    block(wizard, robe, x * 2, 0.97, 0, 0.2, 0.56, 0.3).rotation.z = x
   }
+  block(wizard, robe, -0.32, 0.97, 0, 0.2, 0.56, 0.3).rotation.z = -0.16
   mesh(wizard, new THREE.CylinderGeometry(0.28, 0.47, 1, 9), robe, 0, 0.77, 0)
   mesh(wizard, new THREE.CylinderGeometry(0.47, 0.48, 0.05, 9), gold, 0, 0.3, 0)
   mesh(wizard, new THREE.IcosahedronGeometry(0.285, 1), shadow, 0, 1.45, 0)
@@ -139,9 +141,29 @@ function buildWizard() {
   mesh(hat, new THREE.CylinderGeometry(0.58, 0.6, 0.06, 12), shadow, 0, 0, 0)
   mesh(hat, new THREE.ConeGeometry(0.36, 0.66, 10), robe, 0, 0.35, 0)
   mesh(hat, new THREE.CylinderGeometry(0.3, 0.35, 0.08, 10), gold, 0, 0.1, 0)
-  block(wizard, 0x995734, 0.51, 0.93, -0.18, 0.065, 1.55, 0.065)
-  mesh(wizard, new THREE.OctahedronGeometry(0.13), mint, staffTip.x, staffTip.y, staffTip.z, false).scale.y = 1.5
-  return wizard
+  const arm = new THREE.Group()
+  wizard.add(arm)
+  arm.position.set(0.32, 1.24, 0)
+  block(arm, robe, 0.09, -0.19, -0.09, 0.24, 0.52, 0.27).rotation.set(0.42, 0, 0.42)
+  const staff = new THREE.Group()
+  arm.add(staff)
+  staff.position.set(staffTip.x - arm.position.x, -0.39, staffTip.z)
+  mesh(staff, new THREE.IcosahedronGeometry(0.13, 1), shadow, 0, 0, 0)
+  block(staff, 0x995734, 0, 0.08, 0, 0.065, 1.55, 0.065)
+  const tip = new THREE.Group()
+  staff.add(tip)
+  tip.position.y = staffTip.y - arm.position.y - staff.position.y
+  mesh(tip, new THREE.OctahedronGeometry(0.13), mint, 0, 0, 0, false).scale.y = 1.5
+  const charge = staffMagic(tip)
+
+  function cast(progress: number) {
+    const sweep = progress < 0.24 ? Math.sin(progress / 0.24 * Math.PI / 2) : (1 - progress) ** 2 / 0.76 ** 2
+    arm.rotation.x = sweep * 1.25
+    staff.rotation.x = -sweep * 2.45
+    staff.rotation.z = -sweep * 0.35
+    charge(progress)
+  }
+  return { wizard, cast }
 }
 
 function buildPracticeTarget(scene: THREE.Scene) {
@@ -163,11 +185,6 @@ function buildPracticeTarget(scene: THREE.Scene) {
   block(bar, 0x1b102d, 0, 0, 0, 2.3, 0.22, 0.02, false)
   const health = block(bar, coral, 0, 0, 0.02, 2.2, 0.13, 0.01, false)
 
-  const bolts: THREE.Group[] = []
-  const burst = mesh(scene, new THREE.IcosahedronGeometry(0.3, 0), mint, 0, 0, 0, false)
-  burst.material.transparent = true
-  burst.material.wireframe = true
-
   return (combat: Combat, camera: THREE.Camera) => {
     bar.quaternion.copy(camera.quaternion)
     health.scale.x = 2.2 * combat.health / maxHealth
@@ -175,27 +192,6 @@ function buildPracticeTarget(scene: THREE.Scene) {
     const color = combat.hitFlash > 0 ? 0xfff4ce : coral
     head.material.color.setHex(color)
     torso.material.color.setHex(color)
-    while (bolts.length < combat.bolts.length) {
-      const shot = new THREE.Group()
-      scene.add(shot)
-      mesh(shot, new THREE.IcosahedronGeometry(0.14, 1), 0xffffff, 0, 0, 0, false)
-      const tail = mesh(shot, new THREE.OctahedronGeometry(0.16), mint, 0, 0, -0.44, false)
-      tail.scale.z = 3.8
-      bolts.push(shot)
-    }
-    bolts.forEach((shot, i) => {
-      const bolt = combat.bolts[i]
-      shot.visible = !!bolt
-      if (!bolt) return
-      shot.position.copy(bolt.position)
-      shot.lookAt(shot.position.clone().add(bolt.velocity))
-    })
-    burst.visible = combat.impactTime > 0
-    if (combat.impact) {
-      burst.position.copy(combat.impact)
-      burst.scale.setScalar(2 - combat.impactTime * 10)
-      burst.material.opacity = combat.impactTime / 0.16
-    }
   }
 }
 
@@ -225,7 +221,8 @@ export function createView(canvas: HTMLCanvasElement) {
     }
   })
   const drawCombat = buildPracticeTarget(scene)
-  const wizard = buildWizard()
+  const drawSpells = spellEffects(scene)
+  const { wizard, cast } = buildWizard()
   scene.add(wizard)
   const shadow = mesh(scene, new THREE.CircleGeometry(0.52, 32), 0x11112b, 0, 0, 0, false)
   shadow.rotation.x = -Math.PI / 2
@@ -277,7 +274,9 @@ export function createView(canvas: HTMLCanvasElement) {
     shadow.position.set(position.x, (floor?.surface ?? 0) + 0.025, position.z)
 
     const ray = aim(position, yaw, pitch)
+    cast(Math.max(0, 1 - combat.cooldown * step / bolt.cooldown))
     drawCombat(combat, camera)
+    drawSpells(combat)
     renderer.render(scene, camera)
     return ray
   }

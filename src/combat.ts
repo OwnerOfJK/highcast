@@ -3,15 +3,16 @@ import { firstHit } from './collision'
 import { step, type Player } from './movement'
 
 export const dummy = { x: 5.2, y: 0, z: -6.5 }
-export const bolt = { speed: 36, damage: 10, cooldown: 0.25 }
+export const bolt = { speed: 28, damage: 18, cooldown: 0.45 }
 export const maxHealth = 100
+export const impactDuration = 0.32
 export const staffTip = { x: 0.51, y: 1.82, z: -0.18 }
 const target = box(dummy.x, dummy.y, dummy.z, 1.15, 2.2, 1.15)
 const surfaces = [...solids, target]
 const bufferTicks = Math.round(0.1 / step)
 
 type Aim = { eye: Vector; direction: Vector; yaw: number }
-type Projectile = { position: Vector; velocity: Vector }
+type Projectile = { position: Vector; velocity: Vector; age: number }
 
 export function createCombat() {
   return {
@@ -30,7 +31,7 @@ export type Combat = ReturnType<typeof createCombat>
 
 function impact(combat: Combat, point: Vector, hitDummy: boolean) {
   combat.impact = point
-  combat.impactTime = 0.16
+  combat.impactTime = impactDuration
   if (!hitDummy) return
   combat.health = Math.max(0, combat.health - bolt.damage)
   combat.hitFlash = 0.18
@@ -68,7 +69,7 @@ function fire(combat: Combat, position: Vector, { eye, direction, yaw }: Aim) {
     return
   }
   const scale = bolt.speed / distance
-  combat.bolts.push({ position: origin, velocity: { x: x * scale, y: y * scale, z: z * scale } })
+  combat.bolts.push({ age: 0, position: origin, velocity: { x: x * scale, y: y * scale, z: z * scale } })
 }
 
 export function updateCombat(combat: Combat, player: Player, aim?: Aim) {
@@ -78,6 +79,7 @@ export function updateCombat(combat: Combat, player: Player, aim?: Aim) {
   if (combat.health === 0 && !combat.hitFlash) combat.health = maxHealth
 
   for (let i = combat.bolts.length - 1; i >= 0; i--) {
+    combat.bolts[i].age += step
     const { position, velocity } = combat.bolts[i]
     const delta = { x: velocity.x * step, y: velocity.y * step, z: velocity.z * step }
     const hit = firstHit(position, delta, surfaces)
@@ -91,12 +93,13 @@ export function updateCombat(combat: Combat, player: Player, aim?: Aim) {
     }
   }
 
-  if (!combat.buffered) return
+  if (!combat.buffered) return false
   combat.buffered--
-  if (!player.grounded || combat.cooldown || !aim) return
+  if (!player.grounded || combat.cooldown || !aim) return false
   combat.buffered = 0
   combat.cooldown = Math.round(bolt.cooldown / step)
   fire(combat, player.position, aim)
+  return true
 }
 
 export function queueBolt(combat: Combat) {

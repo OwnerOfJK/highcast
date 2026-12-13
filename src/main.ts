@@ -3,6 +3,7 @@ import { starts, type Vector } from './arena'
 import { createPlayer, freeDash, settings, simulate, step, targetPlatform } from './movement'
 import { bolt, createCombat, queueBolt, updateCombat } from './combat'
 import { createView } from './scene'
+import { castSound, enableSound, impactSound, sound } from './sound'
 import './style.css'
 
 const canvas = document.querySelector('canvas')!
@@ -54,12 +55,14 @@ gui.add(view.options, 'distance', 2, 5, 0.1).name('Camera distance')
 gui.add(view.options, 'fov', 50, 95, 1).name('Field of view').onChange(view.resize)
 gui.add(bolt, 'speed', 15, 60, 1).name('Bolt speed')
 gui.add(bolt, 'cooldown', 0.1, 0.6, 0.05).name('Bolt cooldown')
+gui.add(sound, 'volume', 0, 1, 0.05).name('Spell volume')
 gui.add(controls, 'sensitivity', 0.0005, 0.005, 0.0001).name('Sensitivity')
 gui.add(controls, 'debug').name('Show stats')
 gui.add({ defaults: () => gui.reset() }, 'defaults').name('Restore defaults')
 gui.close()
 
 function enter() {
+  enableSound()
   canvas.requestPointerLock()?.catch(() => {
     button.textContent = 'Click to retry'
   })
@@ -129,7 +132,10 @@ function frame(now: number) {
     Object.assign(previous, player.position)
     simulate(player, walk, launch)
     const aim = combat.buffered && player.grounded ? clickAim ?? view.aim(player.position, yaw, pitch) : undefined
-    updateCombat(combat, player, aim)
+    const lastImpact = combat.impact
+    const hitsBefore = combat.hits
+    if (updateCombat(combat, player, aim)) castSound()
+    if (combat.impact !== lastImpact) impactSound(combat.hits > hitsBefore)
     launch = undefined
     clickAim = undefined
     accumulator -= step

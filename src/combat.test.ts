@@ -15,11 +15,12 @@ it('travels from the staff and deals damage only on contact', () => {
   const player = createPlayer({ x: dummy.x, y: 0, z: 10 })
   queueBolt(combat)
   updateCombat(combat, player, aim)
+  expect(combat.cooldown * step).toBeCloseTo(0.45)
   expect(combat.bolts[0].position.x).toBeCloseTo(dummy.x + 0.51)
   for (let i = 0; i < 30; i++) updateCombat(combat, player)
   expect(combat.hits).toBe(0)
-  expect(combat.bolts[0].position.z).toBeCloseTo(0.83, 1)
-  for (let i = 0; i < 25; i++) updateCombat(combat, player)
+  expect(combat.bolts[0].position.z).toBeCloseTo(2.83, 1)
+  for (let i = 0; i < 40; i++) updateCombat(combat, player)
   expect(combat.hits).toBe(1)
   expect(combat.health).toBe(maxHealth - bolt.damage)
   expect(combat.bolts).toHaveLength(0)
@@ -53,7 +54,7 @@ it('allows a miss and expires the projectile at the wall', () => {
   const player = createPlayer(starts[0])
   queueBolt(combat)
   updateCombat(combat, player, { ...aim, direction: { x: 0, y: 0, z: 1 }, yaw: Math.PI })
-  for (let i = 0; i < 30; i++) updateCombat(combat, player)
+  for (let i = 0; i < 45; i++) updateCombat(combat, player)
   expect(combat.impact?.z).toBeCloseTo(20)
   expect(combat.bolts).toHaveLength(0)
   expect(combat.hits).toBe(0)
@@ -79,7 +80,8 @@ it('buffers one follow-up during cooldown and does not repeat without input', ()
   const player = createPlayer({ x: dummy.x, y: 0, z: 10 })
   queueBolt(combat)
   updateCombat(combat, player, aim)
-  for (let i = 1; i < 30; i++) {
+  const cooldown = combat.cooldown
+  for (let i = 1; i < cooldown; i++) {
     queueBolt(combat)
     updateCombat(combat, player, aim)
     expect(combat.bolts).toHaveLength(1)
@@ -90,13 +92,15 @@ it('buffers one follow-up during cooldown and does not repeat without input', ()
   expect(combat.hits).toBe(2)
 })
 
-it('restores dummy health after ten hits without losing the practice count', () => {
+it('restores dummy health after six hits without losing the practice count', () => {
   const combat = createCombat()
   const player = createPlayer({ x: dummy.x, y: 0, z: 10 })
-  for (let i = 0; i < 360; i++) {
-    if (i % 30 === 0 && i < 300) queueBolt(combat)
+  for (let cast = 0; cast < 6; cast++) {
+    queueBolt(combat)
     updateCombat(combat, player, aim)
+    for (let i = 1; i < bolt.cooldown / step; i++) updateCombat(combat, player)
   }
-  expect(combat.hits).toBe(10)
+  for (let i = 0; i < 60; i++) updateCombat(combat, player)
+  expect(combat.hits).toBe(6)
   expect(combat.health).toBe(maxHealth)
 })
