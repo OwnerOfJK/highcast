@@ -41,8 +41,11 @@ All spells can be cast while grounded or during Propulsion. Casting and bursting
 | Arcane Bolt | Fast, low-damage projectile with a short cooldown and visible travel time. | Precise aim and sustained pressure |
 | Fireball | Brief windup, then a slower, heavy-hitting projectile with a small blast on impact. | Predicting movement and catching a landing |
 | Arcane Rupture | Hold to preview a circle on a floor or platform. Release to mark it. After about one second, the area erupts, damaging and launching anyone inside upward. | Denying space and setting up a follow-up shot |
+| Ground Slam | Slam a fist into the ground to send out a short-range shockwave. It damages nearby opponents and pushes them directly away from the caster. | Choosing an approach angle to knock someone off high ground or into a marked Rupture |
 
 Neither projectile homes in. Both can be dodged or intercepted by cover. Rupture's warning circle stays visible until the eruption so an opponent has time to escape.
+
+Ground Slam is a separate action. Aim for a radius just beyond Propulsion’s 2.5 m stopping distance so a stationary opponent is in reach, but one who rolls away can escape. Start with a visible expanding ring and simple hit feedback. The dummy needs to respond to knockback so players can practice steering it with their approach.
 
 ## Arena and practice
 
@@ -52,10 +55,11 @@ The training dummy stays in place and periodically fires a dodgeable projectile.
 
 ## Playtest order
 
-1. **Launch and land.** Start with the camera, room, collision, gravity and one burst. Can you reliably land on a chosen pillar and look around in flight without drifting off course?
-2. **Attack on the move.** Burst toward the dummy, fire during the approach, or cast sideways on the way to a platform. Can you keep aiming through arrival?
-3. **Redirect and evade.** Add incoming shots, health, rolling and the second charge. Can you dodge and redirect deliberately under pressure?
-4. **Combine spells.** Add Rupture, then Fireball. Can you place Rupture on an elevated platform and follow the knock-up with a bolt? Does Fireball reward predicting a landing?
+Start with the camera, room, collision, gravity and one burst. Can you reliably land on a chosen pillar and look around in flight without drifting off course?
+
+1. **Attack on the move.** Burst toward the dummy, fire during the approach, or cast sideways on the way to a platform. Can you keep aiming through arrival?
+2. **Redirect and evade.** Add incoming shots, health, rolling and the second charge. Can you dodge and redirect deliberately under pressure?
+3. **Combine spells.** Add Rupture, then Fireball, then Ground Slam. Can you follow a knock-up with a bolt, predict a landing with Fireball or burst into close range and push the dummy into a pending eruption?
 
 Tune burst speed, opponent range, arrival distance, recharge time, dodge timing, spell damage and arena distances through play.
 
