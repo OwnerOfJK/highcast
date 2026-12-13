@@ -82,6 +82,17 @@ export function markSound() {
   tone(587, 1175, 0.06, 0.72, 0.1)
 }
 
+export function armSound() {
+  tone(587, 880, 0, 0.24, 0.06)
+  tone(1175, 1760, 0.04, 0.32, 0.05)
+}
+
+export function detonationSound() {
+  tone(1480, 196, 0, 0.12, 0.19)
+  tone(110, 880, 0.02, 0.24, 0.22)
+  tone(220, 1760, 0.03, 0.21, 0.09)
+}
+
 export function eruptionSound() {
   tone(78, 312, 0, 0.35, 0.32)
   tone(440, 1320, 0.03, 0.46, 0.16)

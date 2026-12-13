@@ -1,9 +1,9 @@
-import { opponentBounds, practice, type Arena, type Box, type Vector } from './arena'
+import { aimDistance, opponentBounds, practice, type Arena, type Box, type Vector } from './arena'
 import { expand, firstHit, move } from './collision'
 
 export const step = 1 / 120
 export const settings = {
-  speed: 7, burst: 32.5125, opponentRange: 26, gravity: 30, assist: 2,
+  speed: 7, burst: 24, opponentRange: 26, gravity: 30, assist: 2,
   arrivalDistance: 2.5, tolerance: 0.25,
 }
 export const rechargeTicks = Math.round(3 / step)
@@ -143,7 +143,7 @@ type BurstTarget = { kind: 'platform' | 'opponent' | 'anchor'; path: Vector[] }
 export function targetBurst(start: Vector, eye: Vector, direction: Vector, targets: Vector | Vector[], arena = practice): BurstTarget | undefined {
   const { platforms, solids, margins, anchors, anchorBounds } = arena
   const opponents = Array.isArray(targets) ? targets : [targets]
-  const ray = scaled(direction, 80)
+  const ray = scaled(direction, aimDistance)
   const bodies = opponents.map(opponentBounds)
   const hit = firstHit(eye, ray, [...bodies, ...solids], { includeEdges: true })
   const direct = hit ? bodies.indexOf(hit.box) : -1

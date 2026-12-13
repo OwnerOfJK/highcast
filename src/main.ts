@@ -2,14 +2,15 @@ import GUI from 'lil-gui'
 import { arenas, duel, gauntlet, hunt, practice, starts, type Arena, type Vector } from './arena'
 import { createPlayer, hoverTicks, rechargeTicks, rollTicks, settings, simulate, step, targetBurst, type Player } from './movement'
 import {
-  activeEnemies, aimRupture, bolt, createCombat, damageFlashDuration, fireball, maxHealth, queueBolt, queueRupture,
+  activeEnemies, aimDetonation, aimRupture, bolt, canPlaceRupture, createCombat, damageFlashDuration, fireball, maxHealth, queueBolt, queueRupture,
   queueSlam, rupture, slam, updateCombat, windupTicks, type GroundTarget, type Mode,
 } from './combat'
 import { createView } from './scene'
 import { counterTicks, escapeCueTicks } from './opponents'
 import { boltCueTicks } from './duel'
+import { canDetonate } from './spells'
 import {
-  burstSound, castSound, clashSound, duelCueSound, enableSound, eruptionSound, explosionSound, fireSound, hurtSound,
+  armSound, burstSound, castSound, clashSound, detonationSound, duelCueSound, enableSound, eruptionSound, explosionSound, fireSound, hurtSound,
   impactSound, markSound, queueSound, rollSound, slamSound, sound, unavailableSound, warningSound,
 } from './sound'
 import './style.css'
@@ -28,6 +29,7 @@ const bearing = document.querySelector<HTMLElement>('#bearing')!
 const hover = document.querySelector<HTMLElement>('#hover')!
 const charge = document.querySelector<HTMLElement>('#charge')!
 const crosshair = document.querySelector<HTMLElement>('#crosshair')!
+const spellCue = document.querySelector<HTMLElement>('#spellCue')!
 const feedback = document.querySelector<HTMLElement>('#feedback')!
 const status = charge.querySelector('b')!
 const boltStatus = document.querySelector<HTMLElement>('#bolt b')!
@@ -47,7 +49,7 @@ const modeLabel = document.querySelector<HTMLElement>('#shortcuts span')!
 const debug = document.querySelector('output')!
 const view = createView(canvas)
 const modes: Mode[] = ['Attacking', 'Mobile', 'Passive']
-const controls = { sensitivity: 0.002, debug: false, mode: modes[0], unlimited: true }
+const controls = { sensitivity: 0.002, debug: false, mode: modes[0] }
 
 let arena = practice
 let spawn = 0
@@ -61,11 +63,13 @@ let launch: Vector[] | undefined
 let roll: Vector | undefined
 const keys = new Set<string>()
 let playing = false
+let placing = false
 let clickAim: ReturnType<typeof view.aim> | undefined
 let accumulator = 0
 
 function clearInput() {
   keys.clear()
+  placing = false
   combat.buffered = 0
   combat.fireballBuffer = 0
   combat.pendingRupture = undefined
@@ -75,18 +79,10 @@ function clearInput() {
   clickAim = undefined
 }
 
-function resetCharges() {
-  const unlimited = controls.unlimited && arena !== duel
-  player.charges = unlimited ? Infinity : 2
-  player.recharge = 0
-  pips.forEach(pip => pip.hidden = unlimited)
-}
-
 function reset() {
   const start = arena === practice ? starts[spawn] : arena.start
   player = createPlayer(start, arena)
   view.reset(arena)
-  resetCharges()
   combat = createCombat(controls.mode, arena)
   previous = { ...player.position }
   displayedPosition = { ...player.position }
@@ -99,7 +95,6 @@ function reset() {
 
 const gui = new GUI({ title: 'Tune practice' })
 const modeControl = gui.add(controls, 'mode', modes).name('Dummy').onChange(reset)
-const unlimitedControl = gui.add(controls, 'unlimited').name('Unlimited bursts').onChange(resetCharges)
 gui.add(settings, 'burst', 20, 75, 0.25).name('Burst speed')
 gui.add(settings, 'opponentRange', 8, 40, 0.5).name('Opponent range')
 gui.add(settings, 'assist', 0, 3, 0.05).name('Edge assist (m)')
@@ -123,14 +118,13 @@ function selectArena(next: Arena) {
   choices[arenas.indexOf(arena)].checked = true
   title.textContent = arena.name
   modeControl.show(arena === practice)
-  unlimitedControl.show(arena !== duel)
   modeLabel.parentElement!.hidden = arena !== practice
   round.hidden = arena === practice
   rivalCharges.hidden = arena !== duel
   if (arena === practice) hint.textContent = 'M changes the dummy’s behavior. T cycles the three starting positions.'
   else if (arena === gauntlet) hint.textContent = 'Break sightlines. Violet runes suspend you for 0.75 s. Defeated wizards return after 4 s.'
   else if (arena === hunt) hint.textContent = 'Intercept the gold trail. Dodge red circles. Burst to violet runes for a 0.75 s hover.'
-  else hint.textContent = 'Both wizards have 100 HP and two bursts. Red diamonds show your rival’s charges.'
+  else hint.textContent = 'Shoot the glowing floor of either Rupture to trigger it. Red diamonds show your rival’s bursts.'
   reset()
 }
 
@@ -169,6 +163,13 @@ document.addEventListener('contextmenu', event => {
 document.addEventListener('mousedown', event => {
   if (!playing || combat.result) return
   if (event.button === 0) {
+    if (placing) {
+      const target = aimRupture(combat, view.aim(displayedPosition, yaw, pitch))
+      const accepted = queueRupture(combat, target)
+      acknowledge(ruptureStatus, accepted, !!combat.ruptureCooldown)
+      if (accepted) placing = false
+      return
+    }
     const accepted = queueBolt(combat)
     if (accepted && !combat.cooldown) clickAim = view.aim(displayedPosition, yaw, pitch)
     acknowledge(boltStatus, accepted, !!combat.cooldown)
@@ -205,9 +206,9 @@ window.addEventListener('keydown', event => {
   if (combat.result) return
   keys.add(event.code)
   if (event.code === 'KeyQ') {
-    const target = aimRupture(combat, view.aim(displayedPosition, yaw, pitch))
-    acknowledge(ruptureStatus, queueRupture(combat, target), !!combat.ruptureCooldown)
-    if (!target && !combat.ruptureCooldown) showFeedback('Aim at ground')
+    const available = canPlaceRupture(combat)
+    if (available) placing = !placing
+    acknowledge(ruptureStatus, available, available)
   }
   if (event.code === 'ShiftLeft' || event.code === 'ShiftRight' ||
       (event.shiftKey && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(event.code))) {
@@ -266,7 +267,7 @@ function showCharges(actor: Player, diamonds: NodeListOf<HTMLSpanElement>) {
 }
 
 function showRound() {
-  const { result, opponent, hazard, duelist } = combat
+  const { result, opponent, hazard, mark, duelist } = combat
   const rival = arena === duel || arena === hunt
   const healthLabel = opponent.role + ' · ' + opponent.health + ' HP'
   const active = playing && !result
@@ -288,22 +289,26 @@ function showRound() {
   if (angle !== undefined) bearing.style.rotate = angle + 'rad'
   warning.hidden = true
   if (!active) return
+  for (const field of [hazard, mark]) {
+    if (!field || field.age >= field.eruptsAt) continue
+    const { x, y, z } = field.target.point
+    const here = player.position
+    if (Math.hypot(x - here.x, z - here.z) >= rupture.radius + 0.3 || Math.abs(y - here.y) >= 1.8) continue
+    if (field.triggeredBy) return showWarning('Detonation · dodge', 1 - (field.eruptsAt - field.age) / rupture.fuse)
+    if (field === hazard || field.eruptsAt - field.age < 0.75 / step) return showWarning('Rupture · move', field.age / field.eruptsAt)
+  }
   if (duelist?.armed) return showWarning('Slam · dodge', 1, opponent.position)
   if (opponent.counterIn) {
     const label = duelist?.rush ? 'Incoming rush' : 'Counter slam'
     return showWarning(label, 1 - opponent.counterIn / counterTicks, opponent.position)
   }
-  if (hazard && hazard.age < rupture.delay) {
-    const { x, y, z } = hazard.target.point
-    const here = player.position
-    if (Math.hypot(x - here.x, z - here.z) < rupture.radius + 0.3 && Math.abs(y - here.y) < 1.8) {
-      return showWarning('Rupture · move', hazard.age / rupture.delay)
-    }
-  }
   if (opponent.escape) return showWarning('Escaping', 1 - opponent.attackIn / escapeCueTicks, opponent.escape.at(-1), true)
   const enemy = combat.enemies.find(enemy => enemy.lockedAim)
   const cue = duelist ? boltCueTicks : windupTicks
-  if (enemy) showWarning(enemy.role === 'Pyromancer' ? 'Fireball' : 'Incoming bolt', 1 - enemy.attackIn / cue, enemy.position)
+  if (enemy) {
+    const label = enemy.role === 'Pyromancer' ? 'Fireball' : duelist?.aimingAtMark ? 'Igniting rupture' : 'Incoming bolt'
+    showWarning(label, 1 - enemy.attackIn / cue, enemy.position)
+  }
 }
 
 function updateHud(eye: Vector, direction: Vector, preview?: GroundTarget) {
@@ -313,13 +318,23 @@ function updateHud(eye: Vector, direction: Vector, preview?: GroundTarget) {
   crosshair.classList.toggle('anchor', target?.kind === 'anchor')
   crosshair.classList.toggle('opponent', target?.kind === 'opponent')
   crosshair.classList.toggle('snapped', !!preview?.snapped)
+  const detonate = !placing && aimDetonation(combat, player.position, { eye, direction, yaw })
+  crosshair.classList.toggle('detonate', !!detonate)
+  spellCue.hidden = !playing || !!combat.result || (!placing && !detonate)
+  if (!spellCue.hidden) {
+    const action = preview ? 'LMB · Place' : 'Aim at ground'
+    const text = placing ? action + '   /   Q · Cancel' : 'LMB · Detonate'
+    if (spellCue.textContent !== text) spellCue.textContent = text
+  }
 
   crosshair.classList.toggle('hit', combat.hitFlash > 0)
   const boltLabel = combat.buffered ? 'Queued' : combat.cooldown ? 'Charging' : 'Ready'
   if (boltStatus.textContent !== boltLabel) boltStatus.textContent = boltLabel
-  let ruptureLabel = preview?.snapped ? 'Under target' : preview ? 'Ready' : 'Aim at ground'
-  if (combat.mark && combat.mark.age < rupture.delay) ruptureLabel = 'Marked'
-  else if (combat.pendingRupture) ruptureLabel = 'Queued'
+  let ruptureLabel = 'Ready'
+  if (placing) ruptureLabel = preview?.snapped ? 'Under target' : 'Aiming'
+  else if (combat.mark && combat.mark.age < combat.mark.eruptsAt) {
+    ruptureLabel = canDetonate(combat.mark) ? 'Armed' : combat.mark.age < rupture.arm ? 'Marked' : 'Erupting'
+  } else if (combat.pendingRupture) ruptureLabel = 'Queued'
   else if (combat.ruptureCooldown) ruptureLabel = cooldownLabel(combat.ruptureCooldown)
   if (ruptureStatus.textContent !== ruptureLabel) ruptureStatus.textContent = ruptureLabel
   let slamLabel = player.grounded ? 'Ready' : 'On landing'
@@ -329,8 +344,7 @@ function updateHud(eye: Vector, direction: Vector, preview?: GroundTarget) {
   if (slamStatus.textContent !== slamLabel) slamStatus.textContent = slamLabel
   const count = combat.hits + (combat.hits === 1 ? ' hit' : ' hits')
   if (hits.textContent !== count) hits.textContent = count
-  const lock = target?.kind ?? (charges ? 'Aim to lock' : 'Recharging')
-  const label = charges === Infinity ? '∞  ' + lock : lock
+  const label = target?.kind ?? (charges ? 'Aim to lock' : cooldownLabel(rechargeTicks - player.recharge))
   if (status.textContent !== label) status.textContent = label
   showCharges(player, pips)
   let rollLabel = player.grounded ? 'Ready' : 'Ground only'
@@ -374,7 +388,16 @@ function frame(now: number) {
       acknowledge(ruptureStatus, false)
       showFeedback('Aim at ground')
     }
-    if (combat.mark?.age === rupture.delay) eruptionSound()
+    for (const field of [combat.mark, combat.hazard]) {
+      if (!field) continue
+      if (field.age === rupture.arm) armSound()
+      if (field.triggeredBy && field.eruptsAt - field.age === rupture.fuse) {
+        detonationSound()
+        if (field.triggeredBy === 'player') showFeedback(field === combat.mark ? 'Rupture triggered' : 'Rupture stolen')
+        else showFeedback(field === combat.mark ? 'Rival stole your rupture' : 'Rival triggered rupture')
+      }
+      if (field.age === field.eruptsAt) eruptionSound()
+    }
     if (combat.fireballIn === fireball.windup) fireSound()
     if (combat.explosion !== lastExplosion) explosionSound()
     if (combat.shockwave?.age === 0) slamSound()
@@ -390,7 +413,6 @@ function frame(now: number) {
     } else if (combat.enemies.some(enemy => enemy.lockedAim && enemy.attackIn === windupTicks)) warningSound()
     if (combat.hazard?.age === 0 || combat.opponent.counterIn === counterTicks) warningSound()
     if (combat.opponent.escape && combat.opponent.attackIn === escapeCueTicks) markSound()
-    if (combat.hazard?.age === rupture.delay) eruptionSound()
     if (combat.counter?.age === 0) slamSound()
     if (combat.playerHealth < healthBefore) hurtSound()
     else if (combat.impact !== lastImpact) impactSound(combat.hits > hitsBefore)
@@ -408,8 +430,7 @@ function frame(now: number) {
     y: previous.y + (position.y - previous.y) * alpha,
     z: previous.z + (position.z - previous.z) * alpha,
   }
-  const placing = playing && !combat.ruptureCooldown && !combat.result
-  const { eye, direction, preview } = view.render(displayedPosition, yaw, pitch, player, dt, combat, placing)
+  const { eye, direction, preview } = view.render(displayedPosition, yaw, pitch, player, dt, combat, placing && !combat.result)
 
   updateHud(eye, direction, preview)
   frames++

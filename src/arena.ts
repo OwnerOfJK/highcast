@@ -2,6 +2,7 @@ import { expand } from './collision'
 
 export type Vector = { x: number; y: number; z: number }
 export type Box = { min: Vector; max: Vector; innerRadius?: number }
+export const aimDistance = 160
 
 export function box(x: number, bottom: number, z: number, width: number, height: number, depth: number): Box {
   return {
@@ -120,10 +121,23 @@ export const hunt = room({
   ],
 })
 
-export const duel = {
-  ...hunt,
-  name: 'The Duel',
-  start: { x: 0, y: 0, z: 12, yaw: 0.047, pitch: -0.043 },
-}
+export const duel = room({
+  name: 'The Duel', start: { x: 0, y: 0, z: 12, yaw: 0.047, pitch: -0.043 },
+  width: 90, depth: 90, height: 34,
+  walls: [{ ...box(0, 0, 0, 90, 34, 90), innerRadius: 45 }],
+  cover: [-19, 19].flatMap(x => [-17, 17].map(z => box(x, 0, z, 5, 4.5, 6))),
+  platforms: [
+    ledge(0, 8, -40, 16, 8), ledge(0, 8, 40, 16, 8),
+    ledge(-40, 12, 0, 8, 16), ledge(40, 12, 0, 8, 16),
+    ledge(-27, 5, -27, 9, 9), ledge(27, 5, 27, 9, 9),
+    ledge(27, 9, -27, 9, 9), ledge(-27, 9, 27, 9, 9),
+  ],
+  anchors: [
+    { x: -12, y: 6, z: 7 }, { x: 12, y: 6, z: -7 },
+    { x: 12, y: 10, z: 7 }, { x: -12, y: 10, z: -7 },
+    { x: -28, y: 8, z: 0 }, { x: 28, y: 8, z: 0 },
+    { x: 5, y: 6, z: 27 }, { x: -5, y: 6, z: -27 },
+  ],
+})
 
 export const arenas = [practice, gauntlet, hunt, duel]

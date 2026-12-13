@@ -2,7 +2,7 @@ import { duel, gauntlet, hunt, type Arena, type Vector } from './arena'
 import { firstHit } from './collision'
 import type { Combat } from './combat'
 import { advanceDash, createPlayer, landingPath, movePushed, step, type Player } from './movement'
-import { bolt, slam } from './spells'
+import { bolt, createMark, slam } from './spells'
 
 export const dummy = { x: 5.2, y: 0, z: -6.5 }
 export const maxHealth = 100
@@ -62,7 +62,7 @@ function markGround(combat: Combat, position: Vector) {
   const hit = firstHit(origin, { x: 0, y: -30, z: 0 }, combat.arena.solids)
   if (!hit) return
   const point = { ...position, y: hit.surface }
-  combat.hazard = { target: { point, surface: hit.box }, age: 0 }
+  combat.hazard = createMark({ point, surface: hit.box })
 }
 
 function nextShot(caster: Enemy) {

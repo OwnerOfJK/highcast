@@ -102,8 +102,8 @@ describe('platform assist', () => {
     const path = targetPlatform(player.position, eye, forward)
     expect(path).toBeDefined()
     simulate(player, idle, path)
-    expect(Math.hypot(player.velocity.x, player.velocity.y, player.velocity.z)).toBeCloseTo(32.5125, 4)
-    for (let i = 0; i < 120 && player.path.length; i++) simulate(player, idle)
+    expect(Math.hypot(player.velocity.x, player.velocity.y, player.velocity.z)).toBeCloseTo(24, 4)
+    for (let i = 0; i < 180 && player.path.length; i++) simulate(player, idle)
     expect(player.position).toEqual({ x: -3, y: 2, z: -13 })
     expect(player.grounded).toBe(true)
   })
@@ -138,7 +138,7 @@ describe('opponent targeting', () => {
     expect(target?.kind).toBe('opponent')
     simulate(player, idle, target?.path)
     opponent.x += 3
-    for (let i = 0; i < 80; i++) simulate(player, idle)
+    for (let i = 0; i < 120; i++) simulate(player, idle)
     const dx = player.position.x - dummy.x
     const dz = player.position.z - dummy.z
     expect(Math.hypot(dx, dz)).toBeCloseTo(2.5)
@@ -255,7 +255,7 @@ describe('opponent targeting', () => {
     const target = targetBurst(player.position, origin, direction, dummy)
     expect(target?.kind).toBe('opponent')
     simulate(player, idle, target?.path)
-    for (let i = 0; i < 50; i++) simulate(player, idle)
+    for (let i = 0; i < 80; i++) simulate(player, idle)
     expect(player.position.y).toBe(0)
     expect(Math.hypot(player.position.x - dummy.x, player.position.z - dummy.z)).toBeCloseTo(2.5)
   })

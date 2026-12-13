@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { gauntlet, hunt, practice, type Vector } from './arena'
-import { createCombat, dummy, queueBolt, queueSlam, slam, updateCombat, type Projectile } from './combat'
+import { aimDetonation, createCombat, dummy, queueBolt, queueSlam, rupture, slam, updateCombat, type Projectile } from './combat'
+import { createMark, targetRupture } from './spells'
 import { createPlayer, simulate, step } from './movement'
 import { counterTicks, windupTicks } from './opponents'
 
@@ -22,6 +23,116 @@ function fight(position: Vector = spawn, arena = practice) {
   }
   return { combat, player, advance }
 }
+
+function groundMark(point: Vector) {
+  const target = targetRupture({ ...point, y: point.y + 1 }, { ...idle, y: -1 })!
+  return createMark(target)
+}
+
+function floorShot(point: Vector, kind: Projectile['kind'] = 'bolt'): Projectile {
+  return { kind, age: 0, position: { ...point, y: point.y + 0.1 }, velocity: { ...idle, y: -28 } }
+}
+
+it('arms at half a second and consumes a Bolt on the exposed floor for a single delayed launch', () => {
+  const { combat, advance } = fight()
+  const mark = groundMark(dummy)
+  combat.mark = mark
+  const edge = { ...dummy, x: dummy.x - 2 }
+  advance(rupture.arm - 2)
+  combat.bolts.push(floorShot(edge))
+  advance()
+  expect(mark.triggeredBy).toBeUndefined()
+  combat.bolts.push(floorShot(edge))
+  advance()
+  expect(mark.age * step).toBe(0.5)
+  expect(mark.triggeredBy).toBe('player')
+  expect((mark.eruptsAt - mark.age) * step).toBe(0.25)
+  expect(combat.bolts).toHaveLength(0)
+  combat.bolts.push(floorShot(edge))
+  advance(rupture.fuse - 1)
+  expect(combat.hits).toBe(0)
+  advance()
+  expect(combat.opponent.velocity.y).toBeGreaterThan(0)
+  expect(combat.hits).toBe(1)
+  advance(rupture.delay)
+  expect(combat.mark).toBeUndefined()
+  expect(combat.opponent.health).toBe(100 - rupture.damage)
+})
+
+it('lets the player turn an enemy mark against its caster', () => {
+  const { combat, advance } = fight()
+  const mark = groundMark(dummy)
+  combat.hazard = mark
+  advance(rupture.arm)
+  combat.bolts.push(floorShot({ ...dummy, z: dummy.z + 1 }))
+  advance(rupture.fuse + 1)
+  expect(mark.triggeredBy).toBe('player')
+  expect(combat.opponent.health).toBe(100 - rupture.damage)
+  expect(combat.hits).toBe(1)
+})
+
+it('distinguishes exposed floor from a direct hit, a flyover and a near miss', () => {
+  const { combat, advance } = fight()
+  const mark = groundMark(dummy)
+  combat.mark = mark
+  advance(rupture.arm)
+  const eye = { ...dummy, y: 4 }
+  const down = { ...idle, y: -1 }
+  const aim = { eye, direction: down, yaw: 0 }
+  expect(aimDetonation(combat, spawn, aim)).toBeUndefined()
+  aim.eye = { ...eye, x: eye.x - 1 }
+  expect(aimDetonation(combat, spawn, aim)).toBe(mark)
+  combat.bolts.push(floorShot(dummy), shot('bolt', dummy.z, -28, dummy.x - 2), floorShot({ ...dummy, x: dummy.x - 3.1 }))
+  advance(2)
+  expect(combat.hits).toBe(1)
+  expect(mark.triggeredBy).toBeUndefined()
+  advance(rupture.delay - mark.age - rupture.fuse - 5)
+  expect(aimDetonation(combat, spawn, aim)).toBeUndefined()
+})
+
+it('stops a Bolt at a higher platform without igniting a mark underneath', () => {
+  const { combat, advance } = fight()
+  const mark = groundMark({ x: -7, y: 0, z: 8 })
+  combat.mark = mark
+  advance(rupture.arm)
+  combat.bolts.push(floorShot({ x: -7, y: 2, z: 7 }))
+  advance()
+  expect(combat.impact?.y).toBe(2)
+  expect(mark.triggeredBy).toBeUndefined()
+})
+
+it('lets a Slam or a clash stop a detonation before the Bolt reaches the circle', () => {
+  for (const block of [true, false]) {
+    const { combat, advance } = fight()
+    const mark = groundMark(spawn)
+    combat.mark = mark
+    advance(rupture.arm)
+    const incoming = floorShot({ ...spawn, z: 7 }, 'enemy')
+    incoming.velocity.z = 28
+    combat.bolts.push(incoming)
+    if (block) queueSlam(combat)
+    else combat.bolts.push(shot('bolt', 7.25, -28, spawn.x, 0.1))
+    advance()
+    expect(combat.clash?.kind).toBe(block ? 'Blocked' : 'Clash')
+    expect(mark.triggeredBy).toBeUndefined()
+  }
+})
+
+it('never delays an imminent eruption or lets Fireball set it off', () => {
+  const { combat, advance } = fight()
+  const mark = groundMark(spawn)
+  combat.mark = mark
+  const near = { ...spawn, z: 7 }
+  advance(rupture.arm)
+  combat.bolts.push(floorShot(near, 'fireball'))
+  advance()
+  expect(mark.triggeredBy).toBeUndefined()
+  advance(rupture.delay - mark.age - 2)
+  combat.bolts.push(floorShot(near))
+  advance(2)
+  expect(mark.eruptsAt).toBe(rupture.delay)
+  expect(mark.triggeredBy).toBeUndefined()
+})
 
 it.each([
   ['bolt', 'enemy'],
@@ -218,7 +329,7 @@ it('leaves a committed eruption dangerous during a Slam', () => {
   advance(combat.enemies[2].attackIn)
   expect(combat.hazard?.age).toBe(0)
   combat.bolts = []
-  advance(Math.round(1 / step) - 1)
+  advance(rupture.delay - 1)
   const health = combat.playerHealth
   queueSlam(combat)
   advance()

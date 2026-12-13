@@ -1,14 +1,14 @@
 import { duel, type Vector } from './arena'
 import { firstHit } from './collision'
 import type { Combat } from './combat'
-import { simulate, step, targetBurst, type Player } from './movement'
+import { settings, simulate, step, targetBurst, type Player } from './movement'
 import { counterTicks, type Enemy } from './opponents'
-import { bolt, rupture, slam, targetRupture } from './spells'
+import { bolt, canDetonate, createMark, rupture, slam, targetRupture } from './spells'
 
 const ticks = (seconds: number) => Math.round(seconds / step)
 export const boltCueTicks = ticks(0.25)
 const reaction = 0.22
-const moveInterval = ticks(2.4)
+const moveInterval = ticks(2.6)
 const idle = { x: 0, y: 0, z: 0 }
 const perches = [
   ...duel.platforms.map(({ min, max }) => ({ x: (min.x + max.x) / 2, y: max.y, z: (min.z + max.z) / 2 })),
@@ -20,9 +20,13 @@ export function createDuelist() {
     walk: idle,
     lastSeen: { ...duel.start } as Vector,
     sight: 0,
+    burstSeen: 0,
+    strafeTicks: 0,
+    strafeSpeed: 0,
+    aimingAtMark: false,
     elapsed: 0,
     moveIn: moveInterval,
-    ruptureIn: moveInterval - rupture.delay,
+    ruptureIn: 0,
     rush: undefined as Vector[] | undefined,
     armed: false,
   }
@@ -59,35 +63,111 @@ function reposition(enemy: Enemy, target: Vector) {
     const travel = Math.hypot(end.x - enemy.position.x, end.z - enemy.position.z)
     const range = Math.hypot(end.x - target.x, end.z - target.z)
     if (travel < 5 || range < 5) continue
-    const score = (visible(end, target) ? 20 : 0) - Math.abs(14 - range) - 0.25 * travel
+    const repeat = enemy.recent.some(point => Math.hypot(point.x - end.x, point.z - end.z) < 5)
+    const score = (visible(end, target) ? 20 : 0) - Math.abs(14 - range) - 0.25 * travel - (repeat ? 25 : 0)
     if (score > bestScore) {
       best = lock.path
       bestScore = score
     }
   }
+  if (best) {
+    enemy.recent.push(best.at(-1)!)
+    if (enemy.recent.length > 3) enemy.recent.shift()
+  }
   return best
 }
 
-function aimBolt(enemy: Enemy, player: Player) {
+function observeStrafe(enemy: Enemy, player: Player, state: Duelist) {
+  const { x, z } = offset(enemy.position, player.position)
+  const lateral = (x * player.velocity.z - z * player.velocity.x) / (Math.hypot(x, z) || 1)
+  if (state.sight <= 0 || !player.grounded || Math.abs(lateral) < settings.speed * 0.7) {
+    state.strafeTicks = 0
+    state.strafeSpeed = 0
+    return
+  }
+  if (state.strafeSpeed * lateral < 0) state.strafeTicks = 0
+  state.strafeTicks++
+  state.strafeSpeed += (lateral - state.strafeSpeed) / Math.min(state.strafeTicks, ticks(1))
+}
+
+function circling(state: Duelist) {
+  return state.strafeTicks >= ticks(0.45)
+}
+
+function incomingRush(enemy: Enemy, player: Player, state: Duelist) {
+  if (!enemy.grounded || state.burstSeen < ticks(reaction)) return
+  const delta = offset(enemy.position, player.position)
+  const forward = unit({ ...delta, y: 0 })
+  const closing = -player.velocity.x * forward.x - player.velocity.z * forward.z
+  if (closing < settings.burst * 0.75 || Math.abs(delta.y) > 3) return
+  const landing = {
+    x: enemy.position.x + forward.x * settings.arrivalDistance,
+    y: enemy.position.y,
+    z: enemy.position.z + forward.z * settings.arrivalDistance,
+  }
+  return { landing, time: (Math.hypot(delta.x, delta.z) - settings.arrivalDistance) / closing }
+}
+
+function predictPosition(enemy: Enemy, player: Player, state: Duelist, lead: number) {
   const { position, velocity } = player
+  const incoming = incomingRush(enemy, player, state)
+  if (incoming && incoming.time < lead) return incoming.landing
+  if (!circling(state)) {
+    return { x: position.x + velocity.x * lead, y: position.y, z: position.z + velocity.z * lead }
+  }
   const dx = position.x - enemy.position.x
   const dz = position.z - enemy.position.z
-  const range = Math.hypot(dx, dz)
-  const lead = Math.min(0.8, (range / bolt.speed + boltCueTicks * step) * 0.8)
-  const error = 0.032 * Math.sin(enemy.shotsFired * 2.4 + 0.4)
+  const angle = state.strafeSpeed * lead / Math.max(1, Math.hypot(dx, dz))
   return {
-    x: position.x + velocity.x * lead - dz * error,
-    y: position.y + 1.05,
-    z: position.z + velocity.z * lead + dx * error,
+    x: enemy.position.x + dx * Math.cos(angle) - dz * Math.sin(angle),
+    y: position.y,
+    z: enemy.position.z + dx * Math.sin(angle) + dz * Math.cos(angle),
   }
 }
 
-function castBolt(combat: Combat, player: Player, inSight: boolean) {
+function aimBolt(enemy: Enemy, player: Player, state: Duelist) {
+  const { x, y, z } = offset(enemy.position, player.position)
+  const travel = Math.hypot(x, y, z) / bolt.speed + boltCueTicks * step
+  const lead = circling(state) ? Math.min(1.3, travel) : Math.min(0.8, travel * 0.8)
+  const predicted = predictPosition(enemy, player, state, lead)
+  const error = 0.032 * Math.sin(enemy.shotsFired * 2.4 + 0.4)
+  return {
+    x: predicted.x - z * error,
+    y: predicted.y + 1.05,
+    z: predicted.z + x * error,
+  }
+}
+
+function detonationTarget(combat: Combat, player: Player, state: Duelist) {
+  const origin = eye(combat.opponent.position)
+  for (const mark of [combat.mark, combat.hazard]) {
+    if (!mark || (mark === combat.mark && mark.age < ticks(reaction))) continue
+    const { point, surface } = mark.target
+    if (Math.abs(point.y - player.position.y) > 0.5) continue
+    const towardCaster = offset(point, origin)
+    const range = Math.hypot(towardCaster.x, towardCaster.z)
+    if (range < rupture.radius + 1) continue
+    const target = { x: point.x + towardCaster.x * 1.7 / range, y: point.y, z: point.z + towardCaster.z * 1.7 / range }
+    if (target.x < surface.min.x || target.x > surface.max.x || target.z < surface.min.z || target.z > surface.max.z) continue
+    const ray = offset(origin, target)
+    const travel = Math.hypot(ray.x, ray.y, ray.z) / bolt.speed
+    if (!canDetonate(mark, mark.age + boltCueTicks + ticks(travel))) continue
+    const predicted = predictPosition(combat.opponent, player, state, travel + (boltCueTicks + rupture.fuse) * step)
+    if (Math.hypot(point.x - predicted.x, point.z - predicted.z) > rupture.radius) continue
+    const blocker = firstHit(origin, ray, duel.solids)
+    if (blocker && blocker.time < 1 - 1e-6) continue
+    return target
+  }
+}
+
+function castBolt(combat: Combat, player: Player, state: Duelist) {
   const enemy = combat.opponent
   if (enemy.attackIn > 0) enemy.attackIn--
   if (!enemy.lockedAim) {
-    if (enemy.attackIn > boltCueTicks || !inSight) return
-    enemy.lockedAim = aimBolt(enemy, player)
+    if (enemy.attackIn > boltCueTicks || state.sight < ticks(reaction)) return
+    const target = detonationTarget(combat, player, state)
+    state.aimingAtMark = !!target
+    enemy.lockedAim = target ?? aimBolt(enemy, player, state)
     enemy.attackIn = boltCueTicks
     return
   }
@@ -98,16 +178,17 @@ function castBolt(combat: Combat, player: Player, inSight: boolean) {
   combat.bolts.push({ kind: 'enemy', age: 0, position, velocity })
   enemy.shotsFired++
   enemy.lockedAim = undefined
-  enemy.attackIn = ticks(bolt.cooldown) + ticks(enemy.shotsFired % 3 ? 0.23 : 0.56)
+  enemy.attackIn = ticks(bolt.cooldown)
+  if (!circling(state)) enemy.attackIn += ticks(enemy.shotsFired % 3 ? 0.23 : 0.56)
 }
 
-function predictMark(enemy: Enemy, player: Player) {
+function predictMark(enemy: Enemy, player: Player, state: Duelist) {
   const origin = eye(enemy.position)
   const { position, velocity } = player
   const speed = Math.hypot(velocity.x, velocity.z)
   if (speed && player.grounded) {
-    const lead = Math.min(0.7, 5 / speed)
-    const predicted = { x: position.x + velocity.x * lead, y: position.y, z: position.z + velocity.z * lead }
+    const lead = circling(state) ? 1.2 : Math.min(0.7, 5 / speed)
+    const predicted = predictPosition(enemy, player, state, lead)
     const target = targetRupture(origin, unit(offset(origin, predicted)), duel, [position])
     if (target && Math.hypot(target.point.x - predicted.x, target.point.z - predicted.z) < 1) return target
   }
@@ -130,7 +211,7 @@ function threatenedByBolt(combat: Combat) {
 }
 
 function nearbyMark(mark: Combat['mark'], position: Vector) {
-  if (!mark || mark.age * step < reaction || mark.age >= rupture.delay) return
+  if (!mark || mark.age * step < reaction || mark.age >= mark.eruptsAt) return
   const delta = offset(position, mark.target.point)
   if (Math.abs(delta.y) < 1 && Math.hypot(delta.x, delta.z) <= rupture.radius + 0.2) return mark.target.point
 }
@@ -154,6 +235,21 @@ function chooseMove(combat: Combat, player: Player, state: Duelist) {
     return { roll: state.walk }
   }
 
+  const incoming = incomingRush(enemy, player, state)
+  if (incoming && !enemy.rollCooldown) {
+    if (incoming.time > 0.22) return
+    if (!state.ruptureIn) {
+      const origin = eye(position)
+      const target = targetRupture(origin, unit(offset(origin, incoming.landing)), duel)
+      if (target) {
+        combat.hazard = createMark(target)
+        state.ruptureIn = rupture.cooldown
+      }
+    }
+    state.moveIn = 0
+    return { roll: unit({ x: side.x - forward.x * 0.6, y: 0, z: side.z - forward.z * 0.6 }) }
+  }
+
   if (enemy.grounded && threatenedByBolt(combat)) {
     if (!enemy.counterCooldown) state.armed = true
     else if (!enemy.rollCooldown) return { roll: side }
@@ -161,10 +257,10 @@ function chooseMove(combat: Combat, player: Player, state: Duelist) {
   }
 
   const focused = state.sight >= ticks(reaction)
-  if (focused && !state.ruptureIn && range > 5) {
-    const target = predictMark(enemy, player)
+  if (focused && !state.ruptureIn && state.elapsed >= ticks(1.2) && range > 5) {
+    const target = predictMark(enemy, player, state)
     if (target) {
-      combat.hazard = { target, age: 0 }
+      combat.hazard = createMark(target)
       state.ruptureIn = rupture.cooldown
     }
   }
@@ -173,14 +269,18 @@ function chooseMove(combat: Combat, player: Player, state: Duelist) {
   if (focused && enemy.grounded && !enemy.counterCooldown && (close || !state.moveIn)) {
     const origin = eye(position)
     const lock = targetBurst(position, origin, unit(delta), player.position, duel)
-    if (close || (enemy.charges && lock?.kind === 'opponent')) {
-      state.rush = close ? undefined : lock?.path
+    const path = !close && enemy.charges && lock?.kind === 'opponent' ? lock.path : undefined
+    const landing = path?.at(-1) ?? position
+    const travel = Math.hypot(landing.x - position.x, landing.z - position.z) / settings.burst
+    const predicted = predictPosition(enemy, player, state, counterTicks * step + travel)
+    if ((close || path) && Math.hypot(predicted.x - landing.x, predicted.z - landing.z) <= slam.radius) {
+      state.rush = path
       enemy.counterIn = counterTicks
       return
     }
   }
 
-  if (!state.moveIn && (state.sight < -ticks(reaction) || range > 20 || range < 6)) {
+  if (!state.moveIn && enemy.velocity.y <= 0 && (state.sight < -ticks(reaction) || range > 20 || range < 9)) {
     const path = enemy.charges && reposition(enemy, state.lastSeen)
     if (path) return { launch: path }
   }
@@ -201,6 +301,8 @@ export function updateDuelist(combat: Combat, player: Player, state: Duelist) {
   } else {
     state.sight = Math.min(state.sight, 0) - 1
   }
+  state.burstSeen = state.sight > 0 && player.path.length ? state.burstSeen + 1 : 0
+  observeStrafe(enemy, player, state)
 
   let launch: Vector[] | undefined
   let roll: Vector | undefined
@@ -224,5 +326,5 @@ export function updateDuelist(combat: Combat, player: Player, state: Duelist) {
     combat.counter = { point: { ...enemy.position }, age: 0 }
     enemy.counterCooldown = slam.cooldown
   }
-  castBolt(combat, player, state.sight >= ticks(reaction))
+  castBolt(combat, player, state)
 }

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { cathedralRows, chandeliers, gauntlet, hunt, type Arena, type Box } from './arena'
+import { cathedralRows, chandeliers, duel, gauntlet, hunt, type Arena, type Box } from './arena'
 import { block, gold, mesh, mint, ring } from './shapes'
 
 const brass = 0xc98e51
@@ -27,9 +27,11 @@ function circle(ctx: CanvasRenderingContext2D, radius: number) {
 
 function floor(group: THREE.Group, arena: Arena) {
   const { width, depth } = arena
-  const map = paint(32 * width, 32 * depth, ctx => {
-    ctx.translate(16 * width, 16 * depth)
-    ctx.scale(32, 32)
+  const scale = arena === duel ? 24 : 32
+  const map = paint(scale * width, scale * depth, ctx => {
+    ctx.translate(scale * width / 2, scale * depth / 2)
+    ctx.scale(scale, scale)
+    if (arena === duel) return duelFloor(ctx)
     ctx.fillStyle = arena === hunt ? '#263c5a' : '#42394f'
     ctx.fillRect(-width / 2, -depth / 2, width, depth)
     ctx.lineWidth = 0.045
@@ -68,6 +70,47 @@ function floor(group: THREE.Group, arena: Arena) {
   const surface = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), new THREE.MeshStandardMaterial({ map }))
   surface.rotation.x = -Math.PI / 2
   group.add(surface)
+}
+
+function duelFloor(ctx: CanvasRenderingContext2D) {
+  const stone = ctx.createRadialGradient(0, 0, 4, 0, 0, 45)
+  stone.addColorStop(0, '#3c4565')
+  stone.addColorStop(0.52, '#293a55')
+  stone.addColorStop(1, '#171c3a')
+  ctx.fillStyle = stone
+  ctx.fillRect(-45, -45, 90, 90)
+  ctx.lineWidth = 0.045
+  ctx.strokeStyle = '#15193796'
+  for (let r = 4; r <= 44; r += 4) {
+    circle(ctx, r)
+    const pieces = 8 * Math.ceil(r / 6)
+    for (let i = 0; i < pieces; i++) {
+      ctx.rotate(2 * Math.PI / pieces)
+      ctx.beginPath()
+      ctx.moveTo(0, r)
+      ctx.lineTo(0, r + 4)
+      ctx.stroke()
+    }
+  }
+  ctx.strokeStyle = '#c9a979'
+  ctx.fillStyle = '#d6ae6e'
+  for (const r of [2.4, 2.7, 5, 5.4, 19.7, 20, 20.45, 36, 36.3, 43.8]) circle(ctx, r)
+  for (let i = 0; i < 96; i++) {
+    ctx.rotate(Math.PI / 48)
+    ctx.fillRect(-0.035, 19.72, 0.07, i % 3 ? 0.14 : 0.72)
+    if (i % 6) continue
+    ctx.beginPath()
+    ctx.moveTo(-0.46, 2.65)
+    ctx.lineTo(0, i % 12 ? 6.5 : 10)
+    ctx.lineTo(0.46, 2.65)
+    ctx.stroke()
+    ctx.save()
+    ctx.translate(0, 20)
+    ctx.rotate(Math.PI / 4)
+    ctx.fillRect(-0.34, -0.34, 0.68, 0.68)
+    ctx.strokeRect(-0.6, -0.6, 1.2, 1.2)
+    ctx.restore()
+  }
 }
 
 function gallery(group: THREE.Group, { min, max }: Box) {
@@ -318,4 +361,89 @@ export function buildObservatory(group: THREE.Group) {
     for (const z of [-6.65, 6.65]) block(group, brass, x, 15, z, 0.07, 18, 0.07)
   }
   armillary(group)
+}
+
+function moonWindow() {
+  const map = paint(512, 1024, ctx => {
+    ctx.fillStyle = '#161e38'
+    ctx.fillRect(0, 0, 512, 1024)
+    ctx.translate(256, 0)
+    ctx.beginPath()
+    ctx.moveTo(-214, 838)
+    ctx.lineTo(-214, 325)
+    ctx.quadraticCurveTo(-214, 164, 0, 46)
+    ctx.quadraticCurveTo(214, 164, 214, 325)
+    ctx.lineTo(214, 838)
+    ctx.closePath()
+    ctx.strokeStyle = '#bc8752'
+    ctx.lineWidth = 16
+    ctx.stroke()
+    ctx.clip()
+    const sky = ctx.createLinearGradient(0, 75, 0, 838)
+    sky.addColorStop(0, '#131733')
+    sky.addColorStop(0.55, '#345d91')
+    sky.addColorStop(0.88, '#ac86b6')
+    sky.addColorStop(1, '#ffbb92')
+    ctx.fillStyle = sky
+    ctx.fillRect(-230, 0, 460, 840)
+    ctx.fillStyle = '#d4ecff'
+    for (let i = 0; i < 280; i++) ctx.fillRect(Math.random() * 436 - 218, Math.random() * 620, 2, 2)
+    for (const color of ['#584f84', '#31385f', '#212d4d']) {
+      ctx.fillStyle = color
+      ctx.beginPath()
+      ctx.moveTo(-225, 840)
+      for (let x = -225; x <= 225; x += 25) ctx.lineTo(x, 756 - 78 * Math.random() + 55 * Math.cos(x / 82))
+      ctx.lineTo(225, 840)
+      ctx.fill()
+    }
+    ctx.translate(0, 310)
+    ctx.strokeStyle = '#ffdb99'
+    ctx.lineWidth = 3
+    circle(ctx, 85)
+    circle(ctx, 96)
+    for (let i = 0; i < 8; i++) {
+      ctx.rotate(Math.PI / 4)
+      ctx.beginPath()
+      ctx.moveTo(-14, 0)
+      ctx.lineTo(0, i % 2 ? 110 : 59)
+      ctx.lineTo(14, 0)
+      ctx.stroke()
+    }
+  })
+  map.wrapS = THREE.RepeatWrapping
+  map.repeat.x = 16
+  map.offset.x = 0.5
+  return map
+}
+
+export function buildDuelHall(group: THREE.Group) {
+  floor(group, duel)
+  const radius = duel.width / 2
+  const height = duel.height
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 192, 1, true),
+    new THREE.MeshBasicMaterial({ map: moonWindow(), side: THREE.BackSide }))
+  wall.position.y = height / 2
+  group.add(wall)
+  mesh(group, new THREE.RingGeometry(14, radius, 192), night, 0, height, 0, false).rotation.x = Math.PI / 2
+  for (const y of [0.6, 5.9, 6.2, height - 0.5]) {
+    mesh(group, new THREE.TorusGeometry(radius - 0.1, 0.12, 6, 192), brass, 0, y, 0).rotation.x = Math.PI / 2
+  }
+  for (let i = 0; i < 16; i++) {
+    const rib = new THREE.Group()
+    group.add(rib)
+    rib.rotation.y = Math.PI * (i + 0.5) / 8
+    block(rib, stone, 0, height / 2, -radius, 1.8, height, 0.44)
+    block(rib, brass, 0, height / 2, -radius + 0.22, 0.23, height, 0.1)
+    block(rib, brass, 0, height - 0.1, -29.5, 0.28, 0.2, 31)
+    block(rib, i % 2 ? gold : azure, 0, 4.2, -radius + 0.29, 0.65, 0.65, 0.06, false).rotation.z = Math.PI / 4
+  }
+  for (const r of [14, 16, 26, 43]) {
+    mesh(group, new THREE.TorusGeometry(r, 0.16, 6, 128), brass, 0, height - 0.2, 0).rotation.x = Math.PI / 2
+  }
+  const crown = new THREE.Group()
+  group.add(crown)
+  crown.position.y = height - 24
+  armillary(crown)
+  for (const column of duel.cover) pier(group, column)
+  for (const ledge of duel.platforms) gallery(group, ledge)
 }

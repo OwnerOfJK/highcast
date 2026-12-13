@@ -1,12 +1,12 @@
 import * as THREE from 'three'
-import { duel, gauntlet, hunt, platforms, practice, walls, type Arena, type Vector } from './arena'
+import { arenas, duel, gauntlet, hunt, platforms, practice, walls, type Arena, type Vector } from './arena'
 import { block, gold, mesh, mint, ring } from './shapes'
-import { buildCathedral, buildObservatory } from './architecture'
+import { buildCathedral, buildDuelHall, buildObservatory } from './architecture'
 import { counterTicks, disableTicks, type Enemy } from './opponents'
 import { boltCueTicks } from './duel'
 import { buildAnchors, fistMagic, spellEffects, staffMagic, warningRune } from './magic'
 import { rollTicks, step, type Player } from './movement'
-import { aimRupture, bolt, fireball, rupture, slam, windupTicks, maxHealth, staffTip, type Combat } from './combat'
+import { aimRupture, bolt, fireball, slam, windupTicks, maxHealth, staffTip, type Combat } from './combat'
 import { firstHit } from './collision'
 
 function markHeight(parent: THREE.Object3D, height: number, depth: number) {
@@ -217,7 +217,7 @@ function buildTarget(scene: THREE.Scene, dummy: boolean) {
 export function createView(canvas: HTMLCanvasElement) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
   renderer.localClippingEnabled = true
-  const camera = new THREE.PerspectiveCamera(70, 1, 0.04, 100)
+  const camera = new THREE.PerspectiveCamera(70, 1, 0.04, 130)
   const scene = new THREE.Scene()
   scene.fog = new THREE.FogExp2(0x9588bc, 0.018)
   scene.add(new THREE.HemisphereLight(0xfffaff, 0xc3baff, 1.6))
@@ -225,25 +225,30 @@ export function createView(canvas: HTMLCanvasElement) {
   sun.position.set(-8, 14, 6)
   scene.add(sun)
   buildSky(scene)
-  const courts = [practice, gauntlet, hunt].map(arena => {
+  const courts = arenas.map(arena => {
     const group = new THREE.Group()
     group.visible = arena === practice
     scene.add(group)
     if (arena === gauntlet) buildCathedral(group)
     else if (arena === hunt) buildObservatory(group)
+    else if (arena === duel) buildDuelHall(group)
     else buildCourt(group)
     return { arena, group, drawAnchors: buildAnchors(group, arena) }
   })
   let court = courts[0]
   function setArena(arena: Arena) {
-    if (arena === duel) arena = hunt
     if (court.arena === arena) return
     court.group.visible = false
     court = courts.find(court => court.arena === arena)!
     court.group.visible = true
     if (arena === practice) scene.fog = new THREE.FogExp2(0x9588bc, 0.018)
     else if (arena === gauntlet) scene.fog = new THREE.FogExp2(0x8e627e, 0.013)
+    else if (arena === duel) scene.fog = new THREE.FogExp2(0x514b86, 0.007)
     else scene.fog = new THREE.FogExp2(0x395583, 0.012)
+    const size = arena === duel ? 54 : 30
+    sun.position.set(-8, 14, 6).multiplyScalar(arena === duel ? 5 : 2.5)
+    Object.assign(sun.shadow.camera, { left: -size, right: size, top: size, bottom: -size, far: 3 * size })
+    sun.shadow.camera.updateProjectionMatrix()
     renderer.shadowMap.needsUpdate = true
   }
   renderer.shadowMap.enabled = true
@@ -337,7 +342,8 @@ export function createView(canvas: HTMLCanvasElement) {
     const heat = combat.fireballIn ? 1 - combat.fireballIn / fireball.windup : 0
     cast(Math.min(boltProgress, fireProgress), heat, strike, combat)
     drawDummy(arena === practice ? combat.opponent : undefined, camera, position)
-    const mark = combat.hazard && combat.hazard.age < rupture.delay ? combat.hazard.age / rupture.delay : 0
+    const { hazard } = combat
+    const mark = hazard && hazard.age < hazard.eruptsAt ? hazard.age / hazard.eruptsAt : 0
     wizards.forEach((draw, index) => draw(arena === practice ? undefined : combat.enemies[index], camera, position, mark))
     drawSpells(combat, preview)
     renderer.render(scene, camera)

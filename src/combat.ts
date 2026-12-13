@@ -1,10 +1,10 @@
-import { box, duel, gauntlet, hunt, opponentBounds, practice, type Box, type Vector } from './arena'
+import { aimDistance, box, duel, gauntlet, hunt, opponentBounds, practice, type Box, type Vector } from './arena'
 import { firstHit } from './collision'
 import { createPlayer, settings, step, type Player } from './movement'
 import { advanceProjectiles, type Projectile } from './projectiles'
 import { disableTicks, interruptCast, maxHealth, opponents, updateOpponents, type Enemy } from './opponents'
 import { createDuelist, updateDuelist } from './duel'
-import { bolt, fireball, rupture, slam, targetRupture, type GroundTarget } from './spells'
+import { bolt, canDetonate, createMark, fireball, rupture, slam, targetRupture, type GroundTarget, type Mark } from './spells'
 
 export { dummy, maxHealth, windupTicks } from './opponents'
 export { bolt, fireball, rupture, slam, targetRupture, type GroundTarget } from './spells'
@@ -17,7 +17,6 @@ const bufferTicks = Math.round(0.1 / step)
 type Aim = { eye: Vector; direction: Vector; yaw: number }
 export type { Projectile } from './projectiles'
 
-type Mark = { target: GroundTarget; age: number }
 type Wave = { point: Vector; age: number }
 type ClashKind = 'Clash' | 'Blocked' | 'Rival blocked' | 'Fireball incoming'
 
@@ -63,7 +62,7 @@ export function activeEnemies(combat: Combat) {
   return combat.enemies.filter(enemy => !enemy.disabled)
 }
 
-function hitOpponent(combat: Combat, enemy: Enemy, damage: number) {
+function hitOpponent(combat: Combat, enemy: Enemy, damage: number, creditPlayer = true) {
   if (enemy.invulnerable) return
   enemy.health = Math.max(0, enemy.health - damage)
   if (combat.arena === gauntlet && !enemy.health) {
@@ -73,6 +72,7 @@ function hitOpponent(combat: Combat, enemy: Enemy, damage: number) {
     enemy.attackIn = Math.max(enemy.attackIn, Math.round(1 / step))
   }
   enemy.hitFlash = 0.18
+  if (!creditPlayer) return
   combat.hitFlash = 0.18
   combat.hits++
 }
@@ -109,11 +109,11 @@ function impact(combat: Combat, point: Vector, kind: Projectile['kind'], direct?
   if (direct) hitOpponent(combat, direct, bolt.damage)
 }
 
-function fire(combat: Combat, position: Vector, { eye, direction, yaw }: Aim, kind: 'bolt' | 'fireball') {
+function projectilePath(combat: Combat, position: Vector, { eye, direction, yaw }: Aim) {
   const enemies = activeEnemies(combat)
   const bodies = enemies.map(enemy => opponentBounds(enemy.position))
   const surfaces = [...combat.arena.solids, ...bodies]
-  const ray = { x: direction.x * 80, y: direction.y * 80, z: direction.z * 80 }
+  const ray = { x: direction.x * aimDistance, y: direction.y * aimDistance, z: direction.z * aimDistance }
   const aimHit = firstHit(eye, ray, surfaces)
   const time = aimHit?.time ?? 1
   const shoulder = { ...position, y: position.y + 1.45 }
@@ -129,30 +129,37 @@ function fire(combat: Combat, position: Vector, { eye, direction, yaw }: Aim, ki
     y: shoulder.y + offset.y * reach,
     z: shoulder.z + offset.z * reach,
   }
-  if (blocked) {
-    origin[blocked.axis] = blocked.surface
-    impact(combat, origin, kind, enemies[bodies.indexOf(blocked.box)])
-    return
-  }
+  if (blocked) origin[blocked.axis] = blocked.surface
+  const hit = blocked ?? aimHit
+  const point = blocked ? origin : { x: eye.x + ray.x * time, y: eye.y + ray.y * time, z: eye.z + ray.z * time }
+  if (hit) point[hit.axis] = hit.surface
+  const delta = { x: point.x - origin.x, y: point.y - origin.y, z: point.z - origin.z }
+  const distance = Math.hypot(delta.x, delta.y, delta.z)
+  const direct = hit && enemies[bodies.indexOf(hit.box)]
+  return { origin, delta, distance, direct, hit, point, surfaces }
+}
 
-  const x = eye.x + ray.x * time - origin.x
-  const y = eye.y + ray.y * time - origin.y
-  const z = eye.z + ray.z * time - origin.z
-  const distance = Math.hypot(x, y, z)
+function fire(combat: Combat, position: Vector, aim: Aim, kind: 'bolt' | 'fireball') {
+  const { origin, delta, distance, direct } = projectilePath(combat, position, aim)
   if (distance < 0.001) {
-    impact(combat, origin, kind, aimHit && enemies[bodies.indexOf(aimHit.box)])
+    impact(combat, origin, kind, direct)
     return
   }
   const scale = (kind === 'bolt' ? bolt.speed : fireball.speed) / distance
-  combat.bolts.push({ kind, age: 0, position: origin, velocity: { x: x * scale, y: y * scale, z: z * scale } })
+  const velocity = { x: delta.x * scale, y: delta.y * scale, z: delta.z * scale }
+  combat.bolts.push({ kind, age: 0, position: origin, velocity })
 }
 
 export function aimRupture(combat: Combat, { eye, direction }: Aim) {
   return targetRupture(eye, direction, combat.arena, activeEnemies(combat).map(enemy => enemy.position))
 }
 
+export function canPlaceRupture(combat: Combat) {
+  return combat.ruptureCooldown <= bufferTicks && !combat.pendingRupture
+}
+
 export function queueRupture(combat: Combat, target?: GroundTarget) {
-  if (!target || combat.ruptureCooldown > bufferTicks || combat.pendingRupture) return false
+  if (!target || !canPlaceRupture(combat)) return false
   combat.pendingRupture = combat.ruptureCooldown ? 'buffered' : target
   return true
 }
@@ -177,30 +184,60 @@ function launchUp(target: Player) {
   target.velocity = { x: 0, y: speed, z: 0 }
 }
 
-function updateRupture(combat: Combat, player: Player, aim?: Aim) {
-  combat.ruptureCooldown = Math.max(0, combat.ruptureCooldown - 1)
-  const { mark, pendingRupture } = combat
-  if (mark) {
-    mark.age++
-    if (mark.age === rupture.delay) {
-      const { point } = mark.target
-      for (const enemy of combat.enemies) {
-        if (enemy.disabled || !withinWave(point, enemy, rupture.radius)) continue
-        hitOpponent(combat, enemy, rupture.damage)
-        if (!enemy.disabled) launchUp(enemy)
-      }
-      if (withinWave(point, player, rupture.radius)) {
-        hurtPlayer(combat, rupture.damage)
-        launchUp(player)
-      }
-    }
-    if ((mark.age - rupture.delay) * step >= 0.4) combat.mark = undefined
+function armedMarkAt(combat: Combat, surface: Box, point: Vector) {
+  if (point.y !== surface.max.y) return
+  let closest: Mark | undefined
+  let distance = Infinity
+  for (const mark of [combat.mark, combat.hazard]) {
+    if (!mark || mark.target.surface !== surface || !canDetonate(mark)) continue
+    const x = mark.target.point.x - point.x
+    const z = mark.target.point.z - point.z
+    const range = Math.hypot(x, z)
+    if (range > rupture.radius || range >= distance) continue
+    if (firstHit({ ...point, y: point.y + 0.1 }, { x, y: 0, z }, combat.arena.solids)) continue
+    closest = mark
+    distance = range
   }
+  return closest
+}
+
+export function aimDetonation(combat: Combat, position: Vector, aim: Aim) {
+  if ((!combat.mark && !combat.hazard) || combat.cooldown > bufferTicks || combat.buffered) return
+  const { hit, point, origin, delta, distance, surfaces } = projectilePath(combat, position, aim)
+  if (hit?.axis !== 'y' || delta.y >= 0) return
+  const mark = armedMarkAt(combat, hit.box, point)
+  if (!mark) return
+  const flight = Math.ceil(distance / (bolt.speed * step))
+  if (!canDetonate(mark, mark.age + Math.max(1, combat.cooldown) + flight)) return
+  const blocker = firstHit(origin, delta, surfaces)
+  if (!blocker || blocker.box === hit.box) return mark
+}
+
+function erupt(combat: Combat, player: Player, mark?: Mark) {
+  if (!mark || mark.age !== mark.eruptsAt) return
+  const { point } = mark.target
+  const creditPlayer = mark.triggeredBy ? mark.triggeredBy === 'player' : mark === combat.mark
+  if (mark === combat.mark || combat.duelist || mark.triggeredBy) {
+    for (const enemy of combat.enemies) {
+      if (enemy.disabled || !withinWave(point, enemy, rupture.radius)) continue
+      hitOpponent(combat, enemy, rupture.damage, creditPlayer)
+      if (!enemy.disabled) launchUp(enemy)
+    }
+  }
+  if (withinWave(point, player, rupture.radius)) {
+    hurtPlayer(combat, mark === combat.hazard && !combat.duelist ? 20 : rupture.damage)
+    launchUp(player)
+  }
+}
+
+function updateRupture(combat: Combat, aim?: Aim) {
+  combat.ruptureCooldown = Math.max(0, combat.ruptureCooldown - 1)
+  const { pendingRupture } = combat
   if (!pendingRupture || combat.ruptureCooldown) return
   combat.pendingRupture = undefined
   const target = pendingRupture === 'buffered' ? aim && aimRupture(combat, aim) : pendingRupture
   if (!target) return
-  combat.mark = { target, age: 0 }
+  combat.mark = createMark(target)
   combat.ruptureCooldown = rupture.cooldown
 }
 
@@ -261,28 +298,21 @@ function pushAway(target: Player, center: Vector, yaw: number) {
   target.pushRemaining = slam.duration
 }
 
-function ageDefenses(combat: Combat) {
-  const { counter, hazard } = combat
+function ageSpells(combat: Combat) {
+  const { counter, mark, hazard } = combat
   if (counter && ++counter.age >= slam.duration) combat.counter = undefined
-  if (hazard && (++hazard.age - rupture.delay) * step >= 0.4) combat.hazard = undefined
+  if (mark && (++mark.age - mark.eruptsAt) * step >= 0.4) combat.mark = undefined
+  if (hazard && (++hazard.age - hazard.eruptsAt) * step >= 0.4) combat.hazard = undefined
 }
 
-function applyEnemySpells(combat: Combat, player: Player) {
-  const { counter, hazard, duelist, opponent } = combat
+function applyWaves(combat: Combat, player: Player) {
+  const { counter, hazard, duelist, mark } = combat
   if (counter?.age === 0 && withinWave(counter.point, player, slam.radius)) {
     hurtPlayer(combat, duelist ? slam.damage : 14)
     pushAway(player, counter.point, 0)
   }
-  if (hazard?.age !== rupture.delay) return
-  if (withinWave(hazard.target.point, player, rupture.radius)) {
-    hurtPlayer(combat, duelist ? rupture.damage : 20)
-    launchUp(player)
-  }
-  if (duelist && withinWave(hazard.target.point, opponent, rupture.radius)) {
-    opponent.health = Math.max(0, opponent.health - rupture.damage)
-    opponent.hitFlash = 0.18
-    launchUp(opponent)
-  }
+  erupt(combat, player, hazard)
+  erupt(combat, player, mark)
 }
 
 function slamGuard(wave?: Wave) {
@@ -307,6 +337,13 @@ function advanceBolts(combat: Combat, player: Player) {
       if (contact.kind === 'Blocked' && (shot.kind === 'bolt' || shot.kind === 'fireball')) kind = 'Rival blocked'
       combat.clash = { point, kind, age: 0 }
       continue
+    }
+    if ((shot.kind === 'bolt' || shot.kind === 'enemy') && shot.velocity.y < 0) {
+      const mark = armedMarkAt(combat, contact.surface, point)
+      if (mark) {
+        mark.eruptsAt = mark.age + rupture.fuse
+        mark.triggeredBy = shot.kind === 'bolt' ? 'player' : 'rival'
+      }
     }
     if (shot.kind === 'hostileFire') {
       if (!player.invulnerable && (contact.surface === wizard || inBlast(point, player.position, solids))) hurtPlayer(combat, 25)
@@ -340,14 +377,14 @@ function advanceCombat(combat: Combat, player: Player, aim?: Aim) {
   combat.damageFlash = Math.max(0, combat.damageFlash - step)
   combat.interrupted = false
   if (combat.clash && ++combat.clash.age * step >= impactDuration) combat.clash = undefined
-  ageDefenses(combat)
+  ageSpells(combat)
   updateSlam(combat, player, aim?.yaw ?? 0)
   if (combat.duelist && combat.opponent.health) updateDuelist(combat, player, combat.duelist)
   advanceBolts(combat, player)
   if (!combat.playerHealth && !combat.duelist) return false
   if (!combat.duelist) updateOpponents(combat, player)
-  applyEnemySpells(combat, player)
-  updateRupture(combat, player, aim)
+  applyWaves(combat, player)
+  updateRupture(combat, aim)
   if (!combat.playerHealth) return false
   updateFireball(combat, player, aim)
 

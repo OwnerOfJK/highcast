@@ -119,12 +119,12 @@ it('does not spend a cooldown if a buffered Rupture loses its target', () => {
   expect(combat.ruptureCooldown).toBe(0)
 })
 
-it('erupts once after one second and allows a bolt follow-up on the airborne dummy', () => {
+it('erupts once after two seconds and allows a bolt follow-up on the airborne dummy', () => {
   const { combat, aim, advance, mark } = practice()
   mark(dummy)
   advance(rupture.delay - 1)
   expect(combat.opponent.health).toBe(maxHealth)
-  expect(rupture.delay * step).toBe(1)
+  expect(rupture.delay * step).toBe(2)
   advance(1)
   expect(combat.opponent.health).toBe(maxHealth - rupture.damage)
   expect(combat.opponent.grounded).toBe(false)
@@ -229,7 +229,7 @@ it('casts a bolt during the Fireball windup and releases both in flight', () => 
   expect(combat.bolts.map(shot => shot.kind)).toEqual(['bolt', 'fireball'])
   expect(combat.bolts[1].position.z).toBeCloseTo(player.position.z - 0.18)
   expect(player.path).toEqual([end])
-  advance(90)
+  advance(110)
   expect(player.position).toEqual(end)
   expect(combat.hits).toBe(2)
 })

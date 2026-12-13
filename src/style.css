@@ -9,7 +9,7 @@
 
 body { margin: 0; overflow: hidden; }
 canvas { display: block; cursor: crosshair; }
-header, aside, #shortcuts, output, #prompt, #crosshair, #feedback, #warning, #defeat, #vignette, #round, #hover, #bearing {
+header, aside, #shortcuts, output, #prompt, #crosshair, #spellCue, #feedback, #warning, #defeat, #vignette, #round, #hover, #bearing {
   position: fixed;
   pointer-events: none;
   text-shadow: 0 2px 6px #15112b;
@@ -203,6 +203,21 @@ output { top: 18vh; left: 3vw; font: 13px/1.6 monospace; white-space: pre; }
 #crosshair.assisted { color: var(--aqua); }
 #crosshair.opponent { color: var(--gold); }
 #crosshair.anchor { color: #dbb2ff; }
+#crosshair.detonate { color: #ffe49f; }
+#spellCue {
+  left: 50%;
+  top: calc(50% + 50px);
+  translate: -50% -50%;
+  padding: 5px 10px;
+  background: #211b3ee0;
+  color: #efdaff;
+  white-space: pre;
+  font: 650 10px system-ui;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+#crosshair.detonate + #spellCue { color: #ffe49f; }
+#spellCue:not([hidden]) ~ #hover { top: calc(50% + 83px); }
 #crosshair.snapped::before {
   content: '';
   position: absolute;
@@ -213,7 +228,7 @@ output { top: 18vh; left: 3vw; font: 13px/1.6 monospace; white-space: pre; }
   background: #e2baff;
   clip-path: polygon(0 0, 50% 40%, 100% 0, 50% 100%);
 }
-#crosshair.assisted, #crosshair.opponent, #crosshair.anchor {
+#crosshair.assisted, #crosshair.opponent, #crosshair.anchor, #crosshair.detonate {
   border-color: currentColor;
   background: radial-gradient(currentColor 3px, transparent 3.5px);
   outline: 2px solid currentColor;

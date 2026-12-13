@@ -234,33 +234,39 @@ function ruptureMagic(scene: THREE.Scene, hostile = false) {
       veil.position.y = veil.scale.y / 2
       glyph.scale.setScalar(0.22)
       glyph.rotation.z = 0
+      glyph.material.color.setHex(0xffdfff)
       glyph.material.opacity = 0.9
       timer.visible = false
       for (const spark of shards) spark.visible = false
       return
     }
-    const progress = Math.min(1, mark.age / rupture.delay)
-    const lift = Math.max(0, (mark.age - rupture.delay) * step / 0.4)
-    disc.material.opacity = (0.25 + 0.4 * progress) * (1 - lift)
-    rim.material.color.setHex(hostile ? 0xff7233 : 0xffa4ff)
+    const progress = Math.min(1, mark.age / mark.eruptsAt)
+    const lift = Math.max(0, (mark.age - mark.eruptsAt) * step / 0.4)
+    const armed = mark.age >= rupture.arm
+    const collapse = THREE.MathUtils.clamp(1 - (mark.eruptsAt - mark.age) / rupture.fuse, 0, 1)
+    const flash = mark.triggeredBy ? 1 - collapse : 0
+    disc.material.opacity = (0.2 + 0.38 * progress + 0.32 * flash) * (1 - lift)
+    rim.material.color.setHex(armed ? 0xffdf8f : hostile ? 0xff7233 : 0xffa4ff)
+    glyph.material.color.setHex(armed ? 0xfff0cc : 0xffdfff)
     veil.material.color.copy(rim.material.color)
     veil.material.opacity = 0.54 * (1 - lift)
-    veil.scale.y = 0.105 + 0.08 * progress + lift * 0.45
+    veil.scale.y = 0.075 + 0.05 * progress + lift * 0.45 + flash * 0.22
     veil.position.y = veil.scale.y / 2
-    rim.material.opacity = glyph.material.opacity = 1 - lift
-    glyph.scale.setScalar(1)
-    glyph.rotation.z = progress * 1.6
+    rim.material.opacity = 1 - lift
+    glyph.material.opacity = (armed ? 1 : 0.42) * (1 - lift)
+    glyph.scale.setScalar(lift ? 1 : 1 - 0.75 * collapse)
+    glyph.rotation.z = progress * 1.6 + collapse * 1.2
     timer.visible = progress < 1
-    timer.scale.setScalar(1 - progress)
+    timer.scale.setScalar(mark.triggeredBy ? flash : 1 - progress)
     shards.forEach((spark, i) => {
       const angle = i * 2.4 + progress * 0.7
-      const radius = lift ? 0.16 + 0.76 * (i % 7) / 6 : 1
+      const radius = lift ? 0.16 + 0.76 * (i % 7) / 6 : 1 - 0.8 * collapse
       spark.position.set(Math.cos(angle) * radius, veil.scale.y, Math.sin(angle) * radius)
       const x = point.x + rupture.radius * spark.position.x
       const z = point.z + rupture.radius * spark.position.z
       spark.visible = x >= surface.min.x && x <= surface.max.x && z >= surface.min.z && z <= surface.max.z
       if (!lift) {
-        spark.scale.set(0.012, 0.034, 0.012)
+        spark.scale.set(0.012, armed ? 0.05 + flash * 0.09 : 0.012, 0.012)
         return
       }
       const height = Math.sin(lift * Math.PI) * (0.25 + 0.09 * (i % 6))
