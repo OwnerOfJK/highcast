@@ -2,7 +2,7 @@ import { platforms, solids, type Box, type Vector } from './arena'
 import { expand, firstHit, move } from './collision'
 
 export const step = 1 / 120
-export const settings = { speed: 7, burst: 45, range: 15, gravity: 30, assist: 1.25 }
+export const settings = { speed: 7, burst: 45, range: 26, gravity: 30, assist: 1.25 }
 const radius = 0.32
 const obstacles = solids.map(box => expand(box, radius, 0, 1.8))
 

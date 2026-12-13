@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { starts, type Vector } from './arena'
-import { createPlayer, freeDash, simulate, step, targetPlatform } from './movement'
+import { createPlayer, freeDash, settings, simulate, step, targetPlatform } from './movement'
 
 const idle = { x: 0, y: 0, z: 0 }
 const forward = { x: 0, y: 0, z: -1 }
@@ -16,21 +16,23 @@ function towards(eye: Vector, target: Vector) {
 
 describe('free dash', () => {
   it('moves immediately in a straight line and falls only after the dash', () => {
-    const player = createPlayer(starts[0])
-    const direction = { x: 0.6, y: 0.8, z: 0 }
+    const player = createPlayer({ x: 4, y: 0, z: 15 })
+    const direction = { x: 0, y: 0.6, z: -0.8 }
     simulate(player, idle, freeDash(player, direction))
-    expect(player.position.y).toBeCloseTo(45 * step * 0.8)
-    for (let i = 1; i < 40; i++) {
+    expect(player.position.y).toBeCloseTo(settings.burst * step * 0.6)
+    const ticks = Math.ceil(settings.range / (settings.burst * step))
+    for (let i = 1; i < ticks; i++) {
       simulate(player, forward, freeDash(player, up))
-      expect(player.position.y).toBeCloseTo((i + 1) * 45 * step * 0.8)
+      const distance = Math.min((i + 1) * settings.burst * step, settings.range)
+      expect(player.position.y).toBeCloseTo(distance * 0.6)
     }
-    expect(player.position.x).toBeCloseTo(9)
-    expect(player.position.z).toBe(15)
+    expect(player.position.x).toBe(4)
+    expect(player.position.z).toBeCloseTo(15 - 26 * 0.8)
     expect(player.velocity).toEqual(idle)
     expect(player.ready).toBe(false)
     simulate(player, idle)
     expect(player.velocity.y).toBeLessThan(0)
-    for (let i = 0; i < 120; i++) simulate(player, idle)
+    for (let i = 0; i < 150; i++) simulate(player, idle)
     expect(player.ready).toBe(true)
     expect(player.position.y).toBe(0)
   })
@@ -83,9 +85,17 @@ describe('platform assist', () => {
     expect(path?.at(-1)).toEqual({ x: expect.closeTo(0), y: 4, z: expect.closeTo(3) })
   })
 
+  it('reaches the far 6 m pillar from the back of the lane', () => {
+    const start = { x: -12, y: 0, z: 18 }
+    const origin = { x: -12, y: 2, z: 19 }
+    const path = targetPlatform(start, origin, towards(origin, { x: -12, y: 6, z: -4.5 }))
+    expect(path?.at(-1)).toEqual({ x: -12, y: 6, z: -5.5 })
+  })
+
   it('rejects a target outside dash range', () => {
-    const start = { x: 0, y: 0, z: 19.5 }
-    expect(targetPlatform(start, eye, towards(eye, { x: 0, y: 4, z: 5.5 }))).toBeUndefined()
+    const start = { x: -3, y: 0, z: 17 }
+    const origin = { x: -3, y: 2, z: 18 }
+    expect(targetPlatform(start, origin, forward)).toBeUndefined()
   })
 })
 

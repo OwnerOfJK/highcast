@@ -46,7 +46,7 @@ function reset() {
 
 const gui = new GUI({ title: 'Tune practice' })
 gui.add(settings, 'burst', 20, 75, 1).name('Burst speed')
-gui.add(settings, 'range', 8, 24, 0.5).name('Dash range')
+gui.add(settings, 'range', 8, 40, 0.5).name('Dash range')
 gui.add(settings, 'assist', 0, 3, 0.05).name('Edge assist (m)')
 gui.add(settings, 'gravity', 10, 55, 1).name('Gravity')
 gui.add(settings, 'speed', 2, 12, 0.5).name('Ground speed')
