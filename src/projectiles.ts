@@ -2,14 +2,20 @@ import type { Box, Vector } from './arena'
 import { firstHit } from './collision'
 import { step } from './movement'
 
-export type Projectile = { position: Vector; velocity: Vector; age: number; kind: 'bolt' | 'enemy' | 'fireball' | 'hostileFire' }
+export type Projectile = {
+  position: Vector
+  velocity: Vector
+  age: number
+  kind: 'bolt' | 'enemy' | 'fireball' | 'hostileFire' | 'ember' | 'hostileEmber'
+  fanHits?: Set<Vector>
+}
 type Guard = { center: Vector; radius: number }
 type Contact = { time: number; point: Vector; shot: Projectile } & (
   { kind: 'Impact'; surface: Box } | { kind: 'Clash'; other: Projectile } | { kind: 'Blocked' }
 )
 
-function hostile(shot: Projectile) {
-  return shot.kind === 'enemy' || shot.kind === 'hostileFire'
+export function hostile(shot: Projectile) {
+  return shot.kind === 'enemy' || shot.kind === 'hostileFire' || shot.kind === 'hostileEmber'
 }
 
 function fiery(shot: Projectile) {

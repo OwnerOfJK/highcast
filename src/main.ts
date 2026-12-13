@@ -1,25 +1,26 @@
 import GUI from 'lil-gui'
-import { arenas, duel, gauntlet, hunt, practice, starts, type Arena, type Vector } from './arena'
-import { createPlayer, hoverTicks, rechargeTicks, rollTicks, settings, simulate, step, targetBurst, type Player } from './movement'
+import { arenas, duel, hunt, practice, starts, type Arena, type Vector } from './arena'
+import { createPlayer, hoverTicks, orbitTicks, rechargeTicks, rollTicks, settings, simulate, step, type Mobility, type Player } from './movement'
 import {
-  activeEnemies, aimDetonation, aimRupture, bolt, canPlaceRupture, createCombat, damageFlashDuration, fireball, maxHealth, queueBolt, queueRupture,
-  queueSlam, rupture, slam, updateCombat, windupTicks, type GroundTarget, type Mode,
+  activeEnemies, aimDetonation, aimRupture, bolt, canPlaceRupture, createCombat, damageFlashDuration, fireball, maxHealth, queuePrimary, queueRupture,
+  queueFireball, queueRune, queueSlam, rupture, slam, updateCombat, windupTicks, type GroundTarget, type Mode,
 } from './combat'
-import { createView } from './scene'
+import { createView, type Placement } from './scene'
+import { setupRoster } from './selection'
+import { mobilityTarget, runePlan, runeSpells, targetRune, type RunePlan } from './runes'
 import { counterTicks, escapeCueTicks } from './opponents'
-import { boltCueTicks } from './duel'
-import { canDetonate } from './spells'
+import { attackCue } from './duel'
+import { canDetonate, kits } from './spells'
 import {
   armSound, burstSound, castSound, clashSound, detonationSound, duelCueSound, enableSound, eruptionSound, explosionSound, fireSound, hurtSound,
-  impactSound, markSound, queueSound, rollSound, slamSound, sound, unavailableSound, warningSound,
+  impactSound, markSound, queueSound, rollSound, runeSound, slamSound, sound, unavailableSound, warningSound,
 } from './sound'
 import './style.css'
 
 const canvas = document.querySelector('canvas')!
 const prompt = document.querySelector<HTMLElement>('#prompt')!
 const button = prompt.querySelector('button')!
-const choices = prompt.querySelectorAll<HTMLInputElement>('input')
-const hint = prompt.querySelector('p')!
+const choices = prompt.querySelectorAll<HTMLInputElement>('input[name=arena]')
 const title = document.querySelector('header small')!
 const round = document.querySelector<HTMLElement>('#round')!
 const objective = round.querySelector('small')!
@@ -27,14 +28,15 @@ const rivalCharges = document.querySelector<HTMLElement>('#rivalCharges')!
 const rivalPips = rivalCharges.querySelectorAll('span')
 const bearing = document.querySelector<HTMLElement>('#bearing')!
 const hover = document.querySelector<HTMLElement>('#hover')!
+const hoverText = hover.querySelector('span')!
 const charge = document.querySelector<HTMLElement>('#charge')!
 const crosshair = document.querySelector<HTMLElement>('#crosshair')!
 const spellCue = document.querySelector<HTMLElement>('#spellCue')!
 const feedback = document.querySelector<HTMLElement>('#feedback')!
 const status = charge.querySelector('b')!
-const boltStatus = document.querySelector<HTMLElement>('#bolt b')!
-const ruptureStatus = document.querySelector<HTMLElement>('#rupture b')!
-const slamStatus = document.querySelector<HTMLElement>('#slam b')!
+const primaryStatus = document.querySelector<HTMLElement>('#primary b')!
+const tacticalStatus = document.querySelector<HTMLElement>('#tactical b')!
+const signatureStatus = document.querySelector<HTMLElement>('#signature b')!
 const hits = document.querySelector<HTMLElement>('#hits')!
 const health = document.querySelector<HTMLElement>('#health b')!
 const life = document.querySelector<HTMLElement>('#health i')!
@@ -51,7 +53,8 @@ const view = createView(canvas)
 const modes: Mode[] = ['Attacking', 'Mobile', 'Passive']
 const controls = { sensitivity: 0.002, debug: false, mode: modes[0] }
 
-let arena = practice
+const roster = setupRoster(reset)
+let arena = duel
 let spawn = 0
 let player = createPlayer(arena.start)
 let combat = createCombat(controls.mode)
@@ -59,20 +62,21 @@ let previous = { ...player.position }
 let displayedPosition = { ...player.position }
 let yaw = arena.start.yaw
 let pitch = arena.start.pitch
-let launch: Vector[] | undefined
+let launch: Mobility | undefined
 let roll: Vector | undefined
 const keys = new Set<string>()
 let playing = false
-let placing = false
+let placing: Placement
 let clickAim: ReturnType<typeof view.aim> | undefined
 let accumulator = 0
 
 function clearInput() {
   keys.clear()
-  placing = false
+  placing = undefined
   combat.buffered = 0
   combat.fireballBuffer = 0
   combat.pendingRupture = undefined
+  combat.pendingRune = undefined
   feedback.textContent = ''
   launch = undefined
   roll = undefined
@@ -83,13 +87,15 @@ function reset() {
   const start = arena === practice ? starts[spawn] : arena.start
   player = createPlayer(start, arena)
   view.reset(arena)
-  combat = createCombat(controls.mode, arena)
+  combat = createCombat(controls.mode, arena, roster.picks.player, roster.picks.rival)
+  title.textContent = arena.name + ' · ' + combat.mage
+  roster.show(arena)
   previous = { ...player.position }
   displayedPosition = { ...player.position }
   accumulator = 0
   yaw = start.yaw
   pitch = arena.start.pitch
-  if (!playing) button.textContent = 'Click to enter'
+  if (!playing) button.textContent = arena === duel ? 'Start duel' : 'Click to enter'
   clearInput()
 }
 
@@ -104,8 +110,8 @@ gui.add(settings, 'gravity', 10, 55, 1).name('Gravity')
 gui.add(settings, 'speed', 2, 12, 0.5).name('Ground speed')
 gui.add(view.options, 'distance', 2, 5, 0.1).name('Camera distance')
 gui.add(view.options, 'fov', 50, 95, 1).name('Field of view').onChange(view.resize)
-gui.add(bolt, 'speed', 15, 60, 1).name('Bolt speed')
-gui.add(bolt, 'cooldown', 0.1, 0.6, 0.05).name('Bolt cooldown')
+gui.add(bolt, 'speed', 15, 60, 1).name('Lightning speed')
+gui.add(bolt, 'cooldown', 0.1, 0.6, 0.05).name('Lightning cooldown')
 gui.add(sound, 'volume', 0, 1, 0.05).name('Spell volume')
 gui.add(controls, 'sensitivity', 0.0005, 0.005, 0.0001).name('Sensitivity')
 gui.add(controls, 'debug').name('Show stats')
@@ -116,22 +122,17 @@ function selectArena(next: Arena) {
   arena = next
   spawn = 0
   choices[arenas.indexOf(arena)].checked = true
-  title.textContent = arena.name
   modeControl.show(arena === practice)
   modeLabel.parentElement!.hidden = arena !== practice
   round.hidden = arena === practice
   rivalCharges.hidden = arena !== duel
-  if (arena === practice) hint.textContent = 'M changes the dummy’s behavior. T cycles the three starting positions.'
-  else if (arena === gauntlet) hint.textContent = 'Break sightlines. Violet runes suspend you for 0.75 s. Defeated wizards return after 4 s.'
-  else if (arena === hunt) hint.textContent = 'Intercept the gold trail. Dodge red circles. Burst to violet runes for a 0.75 s hover.'
-  else hint.textContent = 'Shoot the glowing floor of either Rupture to trigger it. Red diamonds show your rival’s bursts.'
   reset()
 }
 
 choices.forEach((choice, index) => {
   choice.onchange = () => selectArena(arenas[index])
 })
-selectArena(practice)
+selectArena(duel)
 
 function enter() {
   enableSound()
@@ -160,24 +161,35 @@ function acknowledge(label: HTMLElement, accepted: boolean, queued = false) {
 document.addEventListener('contextmenu', event => {
   if (playing) event.preventDefault()
 })
+function togglePlacement(mode: 'storm' | 'rune') {
+  const available = mode === 'storm' ? canPlaceRupture(combat) : combat.runeCooldown * step <= 0.1 && !combat.pendingRune
+  if (available) placing = placing === mode ? undefined : mode
+  acknowledge(mode === 'storm' ? signatureStatus : tacticalStatus, available, available)
+}
+
+function confirmPlacement() {
+  const aim = view.aim(displayedPosition, yaw, pitch)
+  const anchor = placing === 'rune' && targetRune(player, aim)
+  const accepted = placing === 'storm'
+    ? queueRupture(combat, aimRupture(combat, aim))
+    : queueRune(combat, anchor ? runePlan(combat.mage, player, anchor) : undefined)
+  acknowledge(placing === 'storm' ? signatureStatus : tacticalStatus, accepted)
+  if (accepted) placing = undefined
+}
+
 document.addEventListener('mousedown', event => {
   if (!playing || combat.result) return
   if (event.button === 0) {
-    if (placing) {
-      const target = aimRupture(combat, view.aim(displayedPosition, yaw, pitch))
-      const accepted = queueRupture(combat, target)
-      acknowledge(ruptureStatus, accepted, !!combat.ruptureCooldown)
-      if (accepted) placing = false
-      return
-    }
-    const accepted = queueBolt(combat)
+    if (placing) return confirmPlacement()
+    const accepted = queuePrimary(combat)
     if (accepted && !combat.cooldown) clickAim = view.aim(displayedPosition, yaw, pitch)
-    acknowledge(boltStatus, accepted, !!combat.cooldown)
+    acknowledge(primaryStatus, accepted, !!combat.cooldown)
   }
-  if (event.button === 2) {
-    const delayed = !player.grounded || !!launch || !!combat.slamCooldown
-    acknowledge(slamStatus, queueSlam(combat), delayed)
-  }
+  if (event.button !== 2) return
+  if (combat.mage === 'Stormcaller') return togglePlacement('storm')
+  if (combat.mage === 'Pyromancer') return acknowledge(signatureStatus, queueFireball(combat), !!combat.fireballCooldown)
+  const delayed = !player.grounded || !!launch || !!combat.slamCooldown
+  acknowledge(signatureStatus, queueSlam(combat), delayed)
 })
 document.addEventListener('pointerlockchange', () => {
   playing = document.pointerLockElement === canvas
@@ -205,30 +217,28 @@ window.addEventListener('keydown', event => {
   }
   if (combat.result) return
   keys.add(event.code)
-  if (event.code === 'KeyQ') {
-    const available = canPlaceRupture(combat)
-    if (available) placing = !placing
-    acknowledge(ruptureStatus, available, available)
-  }
+  if (event.code === 'KeyQ') togglePlacement('rune')
   if (event.code === 'ShiftLeft' || event.code === 'ShiftRight' ||
       (event.shiftKey && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(event.code))) {
     roll = walkDirection()
   }
   if (event.code === 'Space') {
     event.preventDefault()
-    if (player.charges && !launch) {
-      const { eye, direction } = view.aim(displayedPosition, yaw, pitch)
-      launch = burstLock(eye, direction)?.path
-      if (launch) burstSound()
-    }
+    if (launch) return
+    launch = movementLock(view.aim(displayedPosition, yaw, pitch))
+    if (launch?.kind === 'backdraft') explosionSound()
+    else if (launch?.kind === 'release') rollSound()
+    else if (launch) burstSound()
+    else if (player.charges) showFeedback(combat.mage === 'Stormcaller' ? 'Aim at a nearby rune' : 'No clear route')
     acknowledge(status, !!launch)
   }
 })
 window.addEventListener('keyup', event => keys.delete(event.code))
 
-function burstLock(eye: Vector, direction: Vector) {
+function movementLock(aim: ReturnType<typeof view.aim>) {
   const targets = activeEnemies(combat).map(enemy => enemy.position)
-  return targetBurst(player.position, eye, direction, targets, arena)
+  const strafe = Number(keys.has('KeyD')) - Number(keys.has('KeyA'))
+  return mobilityTarget(player, combat.mage, aim, targets, strafe, combat.rune?.anchor)
 }
 
 function walkDirection() {
@@ -271,8 +281,12 @@ function showRound() {
   const rival = arena === duel || arena === hunt
   const healthLabel = opponent.role + ' · ' + opponent.health + ' HP'
   const active = playing && !result
-  hover.hidden = !active || !player.hover
-  if (player.hover) hover.style.setProperty('--progress', String(player.hover / hoverTicks))
+  hover.hidden = !active || (!player.hover && !player.orbit)
+  if (!hover.hidden) {
+    hoverText.textContent = player.orbit ? 'Space · Release' : 'Suspended'
+    const progress = player.orbit ? player.orbit.remaining / orbitTicks : player.hover / hoverTicks
+    hover.style.setProperty('--progress', String(progress))
+  }
   if (result && defeat.hidden && playing) {
     defeat.querySelector('strong')!.textContent = result === 'Captured' ? 'Runner defeated' : result
     const detail = opponent.health ? healthLabel : 'You · ' + combat.playerHealth + ' HP'
@@ -289,13 +303,18 @@ function showRound() {
   if (angle !== undefined) bearing.style.rotate = angle + 'rad'
   warning.hidden = true
   if (!active) return
+  const spell = combat.rivalRune
+  if (spell && spell.age < runeSpells[spell.mage].windup) {
+    const label = spell.mage === 'Stormcaller' ? 'Conduit' : spell.mage === 'Pyromancer' ? 'Flame wall' : 'Repulsion'
+    return showWarning(label, spell.age / runeSpells[spell.mage].windup, spell.point)
+  }
   for (const field of [hazard, mark]) {
     if (!field || field.age >= field.eruptsAt) continue
     const { x, y, z } = field.target.point
     const here = player.position
     if (Math.hypot(x - here.x, z - here.z) >= rupture.radius + 0.3 || Math.abs(y - here.y) >= 1.8) continue
     if (field.triggeredBy) return showWarning('Detonation · dodge', 1 - (field.eruptsAt - field.age) / rupture.fuse)
-    if (field === hazard || field.eruptsAt - field.age < 0.75 / step) return showWarning('Rupture · move', field.age / field.eruptsAt)
+    if (field === hazard || field.eruptsAt - field.age < 0.75 / step) return showWarning(duelist || field === mark ? 'Thunderstorm · move' : 'Rupture · move', field.age / field.eruptsAt)
   }
   if (duelist?.armed) return showWarning('Slam · dodge', 1, opponent.position)
   if (opponent.counterIn) {
@@ -304,47 +323,64 @@ function showRound() {
   }
   if (opponent.escape) return showWarning('Escaping', 1 - opponent.attackIn / escapeCueTicks, opponent.escape.at(-1), true)
   const enemy = combat.enemies.find(enemy => enemy.lockedAim)
-  const cue = duelist ? boltCueTicks : windupTicks
+  const cue = duelist ? attackCue(duelist) : windupTicks
   if (enemy) {
-    const label = enemy.role === 'Pyromancer' ? 'Fireball' : duelist?.aimingAtMark ? 'Igniting rupture' : 'Incoming bolt'
+    let label = enemy.role === 'Pyromancer' ? 'Fireball' : 'Incoming bolt'
+    if (duelist) label = duelist.aimingAtMark ? 'Igniting storm' : duelist.castingFireball ? 'Fireball' : kits[duelist.mage].primary
     showWarning(label, 1 - enemy.attackIn / cue, enemy.position)
   }
 }
 
-function updateHud(eye: Vector, direction: Vector, preview?: GroundTarget) {
-  const { charges } = player
-  const target = charges ? burstLock(eye, direction) : undefined
-  crosshair.classList.toggle('assisted', target?.kind === 'platform')
-  crosshair.classList.toggle('anchor', target?.kind === 'anchor')
-  crosshair.classList.toggle('opponent', target?.kind === 'opponent')
-  crosshair.classList.toggle('snapped', !!preview?.snapped)
-  const detonate = !placing && aimDetonation(combat, player.position, { eye, direction, yaw })
-  crosshair.classList.toggle('detonate', !!detonate)
-  spellCue.hidden = !playing || !!combat.result || (!placing && !detonate)
-  if (!spellCue.hidden) {
-    const action = preview ? 'LMB · Place' : 'Aim at ground'
-    const text = placing ? action + '   /   Q · Cancel' : 'LMB · Detonate'
-    if (spellCue.textContent !== text) spellCue.textContent = text
+function signatureLabel() {
+  if (combat.mage === 'Pyromancer') {
+    if (combat.fireballIn) return 'Casting'
+    return combat.fireballCooldown ? cooldownLabel(combat.fireballCooldown) : 'Ready'
   }
+  if (combat.mage === 'Stormcaller') {
+    if (placing === 'storm') return 'Aiming'
+    if (combat.mark && combat.mark.age < combat.mark.eruptsAt) {
+      if (canDetonate(combat.mark)) return 'Armed'
+      return combat.mark.age < rupture.arm ? 'Marked' : 'Erupting'
+    }
+    if (combat.pendingRupture) return 'Queued'
+    return combat.ruptureCooldown ? cooldownLabel(combat.ruptureCooldown) : 'Ready'
+  }
+  if (combat.shockwave && combat.shockwave.age < slam.blockTicks) return 'Blocking'
+  if (combat.pendingSlam) return 'Armed'
+  if (combat.slamCooldown) return cooldownLabel(combat.slamCooldown)
+  return player.grounded ? 'Ready' : 'On landing'
+}
+
+function updateHud(aim: ReturnType<typeof view.aim>, preview?: GroundTarget, plan?: RunePlan) {
+  const target = movementLock(aim)
+  const kind = target?.kind
+  crosshair.classList.toggle('assisted', !placing && kind === 'platform')
+  crosshair.classList.toggle('anchor', !placing && (kind === 'anchor' || kind === 'orbit'))
+  crosshair.classList.toggle('opponent', !placing && (kind === 'opponent' || kind === 'vault'))
+  crosshair.classList.toggle('snapped', !!preview?.snapped)
+  crosshair.classList.toggle('targeting', !!plan || !!preview)
+  const detonate = combat.mage === 'Stormcaller' && !placing && aimDetonation(combat, player.position, aim)
+  crosshair.classList.toggle('detonate', !!detonate)
+  let cue = ''
+  if (placing === 'rune') cue = (plan ? 'LMB · ' + kits[combat.mage].tactical : 'Aim at a rune') + '   /   Q · Cancel'
+  else if (placing === 'storm') cue = (preview ? 'LMB · Place' : 'Aim at ground') + '   /   RMB · Cancel'
+  else if (detonate) cue = 'LMB · Detonate'
+  else if (kind === 'vault') cue = 'Space · Vault'
+  spellCue.hidden = !playing || !!combat.result || !cue
+  if (spellCue.textContent !== cue) spellCue.textContent = cue
 
   crosshair.classList.toggle('hit', combat.hitFlash > 0)
-  const boltLabel = combat.buffered ? 'Queued' : combat.cooldown ? 'Charging' : 'Ready'
-  if (boltStatus.textContent !== boltLabel) boltStatus.textContent = boltLabel
-  let ruptureLabel = 'Ready'
-  if (placing) ruptureLabel = preview?.snapped ? 'Under target' : 'Aiming'
-  else if (combat.mark && combat.mark.age < combat.mark.eruptsAt) {
-    ruptureLabel = canDetonate(combat.mark) ? 'Armed' : combat.mark.age < rupture.arm ? 'Marked' : 'Erupting'
-  } else if (combat.pendingRupture) ruptureLabel = 'Queued'
-  else if (combat.ruptureCooldown) ruptureLabel = cooldownLabel(combat.ruptureCooldown)
-  if (ruptureStatus.textContent !== ruptureLabel) ruptureStatus.textContent = ruptureLabel
-  let slamLabel = player.grounded ? 'Ready' : 'On landing'
-  if (combat.shockwave && combat.shockwave.age < slam.blockTicks) slamLabel = 'Blocking'
-  else if (combat.pendingSlam) slamLabel = 'Armed'
-  else if (combat.slamCooldown) slamLabel = cooldownLabel(combat.slamCooldown)
-  if (slamStatus.textContent !== slamLabel) slamStatus.textContent = slamLabel
+  const primary = combat.buffered ? 'Queued' : combat.cooldown ? 'Charging' : 'Ready'
+  if (primaryStatus.textContent !== primary) primaryStatus.textContent = primary
+  const signature = signatureLabel()
+  if (signatureStatus.textContent !== signature) signatureStatus.textContent = signature
+  const rune = placing === 'rune' ? 'Aiming' : combat.runeCooldown ? cooldownLabel(combat.runeCooldown) : 'Ready'
+  if (tacticalStatus.textContent !== rune) tacticalStatus.textContent = rune
   const count = combat.hits + (combat.hits === 1 ? ' hit' : ' hits')
   if (hits.textContent !== count) hits.textContent = count
-  const label = target?.kind ?? (charges ? 'Aim to lock' : cooldownLabel(rechargeTicks - player.recharge))
+  let label = combat.mage === 'Stormcaller' ? 'Aim at rune' : 'Aim to lock'
+  if (kind) label = kind === 'backdraft' ? 'Ready' : kind === 'orbit' ? 'Rune locked' : kind
+  else if (!player.charges) label = cooldownLabel(rechargeTicks - player.recharge)
   if (status.textContent !== label) status.textContent = label
   showCharges(player, pips)
   let rollLabel = player.grounded ? 'Ready' : 'Ground only'
@@ -382,10 +418,18 @@ function frame(now: number) {
     const hitsBefore = combat.hits
     const healthBefore = combat.playerHealth
     const rivalChargesBefore = combat.opponent.charges
-    if (updateCombat(combat, player, aim)) castSound()
+    const boosted = player.backdraft?.boosted
+    if (updateCombat(combat, player, aim)) castSound(combat.mage)
+    if (combat.rune?.age === 0) runeSound(combat.mage)
+    if (combat.rivalRune?.age === 0) warningSound()
+    if (!boosted && player.backdraft?.boosted) {
+      burstSound()
+      showFeedback('Backdraft boosted')
+    }
+    if (combat.rivalSweep?.age === 0) castSound('Battlemage')
     if (combat.mark?.age === 0) markSound()
     else if (releaseRupture) {
-      acknowledge(ruptureStatus, false)
+      acknowledge(signatureStatus, false)
       showFeedback('Aim at ground')
     }
     for (const field of [combat.mark, combat.hazard]) {
@@ -393,8 +437,8 @@ function frame(now: number) {
       if (field.age === rupture.arm) armSound()
       if (field.triggeredBy && field.eruptsAt - field.age === rupture.fuse) {
         detonationSound()
-        if (field.triggeredBy === 'player') showFeedback(field === combat.mark ? 'Rupture triggered' : 'Rupture stolen')
-        else showFeedback(field === combat.mark ? 'Rival stole your rupture' : 'Rival triggered rupture')
+        if (field.triggeredBy === 'player') showFeedback(field === combat.mark ? 'Storm triggered' : 'Mark stolen')
+        else showFeedback(field === combat.mark ? 'Rival stole your storm' : 'Rival triggered storm')
       }
       if (field.age === field.eruptsAt) eruptionSound()
     }
@@ -407,15 +451,18 @@ function frame(now: number) {
       showFeedback(clash ?? 'Interrupted')
     }
     if (combat.duelist) {
-      if (combat.opponent.lockedAim && combat.opponent.attackIn === boltCueTicks) duelCueSound()
-      if (combat.opponent.charges < rivalChargesBefore) burstSound()
+      if (combat.opponent.lockedAim && combat.opponent.attackIn === attackCue(combat.duelist)) duelCueSound()
+      if (combat.opponent.charges < rivalChargesBefore) {
+        if (combat.opponent.backdraft) explosionSound()
+        else burstSound()
+      }
       if (combat.opponent.rollRemaining === rollTicks) rollSound()
     } else if (combat.enemies.some(enemy => enemy.lockedAim && enemy.attackIn === windupTicks)) warningSound()
     if (combat.hazard?.age === 0 || combat.opponent.counterIn === counterTicks) warningSound()
     if (combat.opponent.escape && combat.opponent.attackIn === escapeCueTicks) markSound()
     if (combat.counter?.age === 0) slamSound()
     if (combat.playerHealth < healthBefore) hurtSound()
-    else if (combat.impact !== lastImpact) impactSound(combat.hits > hitsBefore)
+    else if (combat.hits > hitsBefore || combat.impact !== lastImpact) impactSound(combat.hits > hitsBefore)
     launch = undefined
     roll = undefined
     clickAim = undefined
@@ -430,9 +477,9 @@ function frame(now: number) {
     y: previous.y + (position.y - previous.y) * alpha,
     z: previous.z + (position.z - previous.z) * alpha,
   }
-  const { eye, direction, preview } = view.render(displayedPosition, yaw, pitch, player, dt, combat, placing && !combat.result)
+  const aim = view.render(displayedPosition, yaw, pitch, player, dt, combat, playing && !combat.result ? placing : undefined)
 
-  updateHud(eye, direction, preview)
+  updateHud(aim, aim.preview, aim.plan)
   frames++
   if (now - lastStats > 250) {
     debug.hidden = !controls.debug

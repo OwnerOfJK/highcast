@@ -12,6 +12,10 @@ const rollSpeed = 3.5 / (rollTicks * step)
 const invulnerableTicks = Math.round(0.15 / step)
 const radius = 0.32
 export const hoverTicks = Math.round(0.75 / step)
+export const orbitTicks = Math.round(1.25 / step)
+
+type Orbit = { anchor: Vector; sign: number; remaining: number }
+type Backdraft = { origin: Vector; age: number; boosted: boolean }
 
 export function createPlayer({ x, y, z }: Vector, arena = practice) {
   return {
@@ -28,6 +32,9 @@ export function createPlayer({ x, y, z }: Vector, arena = practice) {
     rollDirection: { x: 0, y: 0, z: 0 },
     invulnerable: false,
     path: [] as Vector[],
+    approach: undefined as Vector | undefined,
+    orbit: undefined as Orbit | undefined,
+    backdraft: undefined as Backdraft | undefined,
   }
 }
 
@@ -138,7 +145,14 @@ function approachPlatform(start: Vector, { min, max }: Box, point: Vector, arena
   }, Infinity, arena.obstacles)
 }
 
-type BurstTarget = { kind: 'platform' | 'opponent' | 'anchor'; path: Vector[] }
+export type BurstTarget =
+  | { kind: 'platform' | 'anchor' | 'vault'; path: Vector[] }
+  | { kind: 'opponent'; path: Vector[]; opponent: Vector }
+
+export type Mobility = BurstTarget
+  | { kind: 'backdraft'; direction: Vector }
+  | { kind: 'orbit'; anchor: Vector; sign: number }
+  | { kind: 'release' }
 
 export function targetBurst(start: Vector, eye: Vector, direction: Vector, targets: Vector | Vector[], arena = practice): BurstTarget | undefined {
   const { platforms, solids, margins, anchors, anchorBounds } = arena
@@ -149,7 +163,7 @@ export function targetBurst(start: Vector, eye: Vector, direction: Vector, targe
   const direct = hit ? bodies.indexOf(hit.box) : -1
   if (direct >= 0) {
     const path = approachOpponent(start, opponents[direct], arena)
-    return path && { kind: 'opponent', path }
+    return path && { kind: 'opponent', path, opponent: opponents[direct] }
   }
 
   const rune = firstHit(eye, ray, anchorBounds)
@@ -175,7 +189,7 @@ export function targetBurst(start: Vector, eye: Vector, direction: Vector, targe
     const center = { ...opponent, y: opponent.y + 1.1 }
     if (!firstHit(eye, difference(eye, center), solids)) {
       const path = approachOpponent(start, opponent, arena)
-      if (path) return { kind: 'opponent', path }
+      if (path) return { kind: 'opponent', path, opponent }
     }
   }
 
@@ -193,6 +207,26 @@ export function targetBurst(start: Vector, eye: Vector, direction: Vector, targe
   if (blocker && blocker.box !== platform) return
   const path = approachPlatform(start, platform, point, arena)
   return path && { kind: 'platform', path }
+}
+
+export function vault(player: Player): BurstTarget | undefined {
+  const { approach, arena } = player
+  const near = player.path.at(-1)
+  if (!approach || !near) return
+  const across = difference(near, approach)
+  const end = along(near, across, 2)
+  if (!firstHit(end, down, arena.solids)) return
+  const path = [...player.path]
+  for (let i = 1; i <= 12; i++) {
+    const t = i / 12
+    const point = along(near, across, 2 * t)
+    point.y += 11 * t * (1 - t)
+    const from = path.at(-1)!
+    const hit = firstHit(from, difference(from, point), arena.obstacles)
+    if (hit && hit.time < 1 - 1e-8) return
+    path.push(point)
+  }
+  return { kind: 'vault', path }
 }
 
 export function advanceDash(player: Player, speed: number) {
@@ -213,12 +247,65 @@ export function advanceDash(player: Player, speed: number) {
     remaining -= distance
   }
   if (!path.length) {
+    player.approach = undefined
     velocity.x = velocity.y = velocity.z = 0
     player.grounded = !!firstHit(position, down, player.arena.obstacles)
   }
 }
 
-export function simulate(player: Player, walk: Vector, launch?: Vector[], roll?: Vector) {
+export function cancelMotion(player: Player) {
+  player.path = []
+  player.approach = undefined
+  player.backdraft = undefined
+  player.orbit = undefined
+  player.rollRemaining = 0
+  player.pushRemaining = 0
+  player.hover = 0
+}
+
+function releaseOrbit(player: Player) {
+  player.orbit = undefined
+  player.velocity.x *= 0.6
+  player.velocity.z *= 0.6
+}
+
+function beginMove(player: Player, action: Mobility) {
+  if (action.kind === 'release') {
+    if (player.orbit) releaseOrbit(player)
+    return
+  }
+  if (!player.charges) return
+  cancelMotion(player)
+  player.charges--
+  player.grounded = false
+  if (action.kind === 'backdraft') {
+    player.backdraft = { origin: { ...player.position }, age: 0, boosted: false }
+    player.velocity = { x: action.direction.x * 13, y: 15, z: action.direction.z * 13 }
+  } else if (action.kind === 'orbit') {
+    player.orbit = { anchor: action.anchor, sign: action.sign, remaining: orbitTicks }
+  } else {
+    player.path = [...action.path]
+    if (action.kind === 'opponent') player.approach = { ...action.opponent }
+  }
+}
+
+function swing(player: Player, orbit: Orbit) {
+  const { position, velocity, arena } = player
+  const { anchor, sign } = orbit
+  const dx = position.x - anchor.x
+  const dz = position.z - anchor.z
+  const distance = Math.hypot(dx, dz)
+  const angle = Math.atan2(dz, dx) + sign * step * Math.min(3.2, 20 / Math.max(distance, 1))
+  const radius = distance + clamp(8 - distance, -12 * step, 6 * step)
+  velocity.x = (anchor.x + Math.cos(angle) * radius - position.x) / step
+  velocity.z = (anchor.z + Math.sin(angle) * radius - position.z) / step
+  velocity.y = clamp((anchor.y + 1 - position.y) * 2, -4, 10)
+  const next = along(position, velocity, step)
+  player.grounded = move(position, velocity, step, arena.obstacles)
+  if (--orbit.remaining === 0 || length(difference(position, next)) > 1e-6) releaseOrbit(player)
+}
+
+export function simulate(player: Player, walk: Vector, launch?: Mobility | Vector[], roll?: Vector) {
   const { velocity } = player
   if (player.charges < 2) player.recharge++
   if (player.recharge === rechargeTicks) {
@@ -233,12 +320,20 @@ export function simulate(player: Player, walk: Vector, launch?: Vector[], roll?:
   player.rollRemaining = Math.max(0, player.rollRemaining - 1)
   player.invulnerable = false
 
-  if (launch && player.charges > 0) {
-    player.path = [...launch]
-    player.hover = 0
-    player.pushRemaining = 0
-    player.charges--
-    player.rollRemaining = 0
+  if (launch) beginMove(player, Array.isArray(launch) ? { kind: 'platform', path: launch } : launch)
+  if (player.orbit) return swing(player, player.orbit)
+  if (player.backdraft) {
+    player.backdraft.age++
+    const v = player.velocity
+    v.x += walk.x * 23 * step
+    v.z += walk.z * 23 * step
+    const limit = Math.max(1, Math.hypot(v.x, v.z) / 17)
+    v.x /= limit
+    v.z /= limit
+    v.y -= settings.gravity * step
+    player.grounded = move(player.position, v, step, player.arena.obstacles)
+    if (player.grounded) player.backdraft = undefined
+    return
   }
   if (player.path.length) {
     advanceDash(player, settings.burst)

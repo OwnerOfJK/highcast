@@ -1,10 +1,11 @@
 import { aimDistance, box, duel, gauntlet, hunt, opponentBounds, practice, type Box, type Vector } from './arena'
 import { firstHit } from './collision'
-import { createPlayer, settings, step, type Player } from './movement'
-import { advanceProjectiles, type Projectile } from './projectiles'
+import { cancelMotion, createPlayer, settings, step, type Player } from './movement'
+import { advanceProjectiles, hostile, type Projectile } from './projectiles'
 import { disableTicks, interruptCast, maxHealth, opponents, updateOpponents, type Enemy } from './opponents'
 import { createDuelist, updateDuelist } from './duel'
-import { bolt, canDetonate, createMark, fireball, rupture, slam, targetRupture, type GroundTarget, type Mark } from './spells'
+import { bolt, canDetonate, createMark, ember, fireball, inStrike, kits, rupture, slam, strike, targetRupture, type Aim, type GroundTarget, type Mage, type Mark, type Sweep } from './spells'
+import { activateRune, canRepel, conduit, followCaster, repulsion, runeSpells, touchesLine, wall, type RuneCast, type RunePlan } from './runes'
 
 export { dummy, maxHealth, windupTicks } from './opponents'
 export { bolt, fireball, rupture, slam, targetRupture, type GroundTarget } from './spells'
@@ -14,20 +15,26 @@ export const staffTip = { x: 0.51, y: 1.82, z: -0.18 }
 export type Mode = 'Passive' | 'Attacking' | 'Mobile'
 const bufferTicks = Math.round(0.1 / step)
 
-type Aim = { eye: Vector; direction: Vector; yaw: number }
 export type { Projectile } from './projectiles'
 
 type Wave = { point: Vector; age: number }
 type ClashKind = 'Clash' | 'Blocked' | 'Rival blocked' | 'Fireball incoming'
 
-export function createCombat(mode: Mode = 'Attacking', arena = practice) {
-  const enemies = opponents(arena)
+export function createCombat(mode: Mode = 'Attacking', arena = practice, mage: Mage = 'Battlemage', rival: Mage = 'Pyromancer') {
+  const enemies = opponents(arena, rival)
   return {
     mode,
     arena,
+    mage,
     enemies,
     opponent: enemies[0],
-    duelist: arena === duel ? createDuelist() : undefined,
+    duelist: arena === duel ? createDuelist(rival) : undefined,
+    rune: undefined as RuneCast | undefined,
+    rivalRune: undefined as RuneCast | undefined,
+    runeCooldown: 0,
+    pendingRune: undefined as RunePlan | undefined,
+    sweep: undefined as Sweep | undefined,
+    rivalSweep: undefined as Sweep | undefined,
     result: '' as '' | 'Captured' | 'Defeated' | 'Victory' | 'Draw',
     hazard: undefined as Mark | undefined,
     counter: undefined as Wave | undefined,
@@ -97,16 +104,17 @@ function impact(combat: Combat, point: Vector, kind: Projectile['kind'], direct?
     combat.explosionTime = impactDuration
     if (kind === 'fireball') {
       for (const enemy of combat.enemies) {
-        if (enemy.disabled) continue
-        if (enemy === direct) hitOpponent(combat, enemy, fireball.damage)
-        else if (inBlast(point, enemy.position, combat.arena.solids)) hitOpponent(combat, enemy, fireball.splash)
+        if (enemy.disabled || enemy.invulnerable) continue
+        if (enemy !== direct && !inBlast(point, enemy.position, combat.arena.solids)) continue
+        hitOpponent(combat, enemy, enemy === direct ? fireball.damage : fireball.splash)
+        if (!enemy.disabled) pushAway(enemy, point, 0, fireball.push)
       }
     }
     return
   }
   combat.impact = point
   combat.impactTime = impactDuration
-  if (direct) hitOpponent(combat, direct, bolt.damage)
+  if (direct) hitOpponent(combat, direct, kind === 'ember' ? ember.damage : bolt.damage)
 }
 
 function projectilePath(combat: Combat, position: Vector, { eye, direction, yaw }: Aim) {
@@ -139,13 +147,13 @@ function projectilePath(combat: Combat, position: Vector, { eye, direction, yaw 
   return { origin, delta, distance, direct, hit, point, surfaces }
 }
 
-function fire(combat: Combat, position: Vector, aim: Aim, kind: 'bolt' | 'fireball') {
+function fire(combat: Combat, position: Vector, aim: Aim, kind: 'bolt' | 'fireball' | 'ember') {
   const { origin, delta, distance, direct } = projectilePath(combat, position, aim)
   if (distance < 0.001) {
     impact(combat, origin, kind, direct)
     return
   }
-  const scale = (kind === 'bolt' ? bolt.speed : fireball.speed) / distance
+  const scale = (kind === 'fireball' ? fireball.speed : kind === 'ember' ? ember.speed : bolt.speed) / distance
   const velocity = { x: delta.x * scale, y: delta.y * scale, z: delta.z * scale }
   combat.bolts.push({ kind, age: 0, position: origin, velocity })
 }
@@ -175,11 +183,8 @@ function withinWave(center: Vector, actor: Player, radius: number) {
 }
 
 function launchUp(target: Player) {
-  target.path = []
+  cancelMotion(target)
   target.grounded = false
-  target.rollRemaining = 0
-  target.pushRemaining = 0
-  target.hover = 0
   const speed = Math.sqrt(2 * settings.gravity * rupture.height) + settings.gravity * step / 2
   target.velocity = { x: 0, y: speed, z: 0 }
 }
@@ -242,7 +247,9 @@ function updateRupture(combat: Combat, aim?: Aim) {
 }
 
 export function queueFireball(combat: Combat) {
+  if (combat.fireballBuffer || combat.fireballCooldown > bufferTicks) return false
   combat.fireballBuffer = bufferTicks
+  return true
 }
 
 function updateFireball(combat: Combat, player: Player, aim?: Aim) {
@@ -284,15 +291,13 @@ function updateSlam(combat: Combat, player: Player, yaw: number) {
   }
 }
 
-function pushAway(target: Player, center: Vector, yaw: number) {
+function pushAway(target: Player, center: Vector, yaw: number, push = slam.push) {
   const x = target.position.x - center.x
   const z = target.position.z - center.z
   const distance = Math.hypot(x, z)
-  const speed = 2 * slam.push / ((slam.duration + 1) * step)
-  if (target.path.length) target.velocity.y = 0
-  target.path = []
-  target.hover = 0
-  target.rollRemaining = 0
+  const speed = 2 * push / ((slam.duration + 1) * step)
+  if (target.path.length || target.orbit) target.velocity.y = 0
+  cancelMotion(target)
   target.velocity.x = speed * (distance ? x / distance : -Math.sin(yaw))
   target.velocity.z = speed * (distance ? z / distance : -Math.cos(yaw))
   target.pushRemaining = slam.duration
@@ -303,16 +308,101 @@ function ageSpells(combat: Combat) {
   if (counter && ++counter.age >= slam.duration) combat.counter = undefined
   if (mark && (++mark.age - mark.eruptsAt) * step >= 0.4) combat.mark = undefined
   if (hazard && (++hazard.age - hazard.eruptsAt) * step >= 0.4) combat.hazard = undefined
+  if (combat.sweep && ++combat.sweep.age >= strike.duration) combat.sweep = undefined
+  if (combat.rivalSweep && ++combat.rivalSweep.age >= strike.duration) combat.rivalSweep = undefined
+  if (combat.rune && ++combat.rune.age >= runeSpells[combat.rune.mage].duration) combat.rune = undefined
+  if (combat.rivalRune && ++combat.rivalRune.age >= runeSpells[combat.rivalRune.mage].duration) combat.rivalRune = undefined
 }
 
 function applyWaves(combat: Combat, player: Player) {
   const { counter, hazard, duelist, mark } = combat
   if (counter?.age === 0 && withinWave(counter.point, player, slam.radius)) {
+    if (duelist && combat.fireballIn) {
+      combat.fireballIn = 0
+      combat.interrupted = true
+    }
     hurtPlayer(combat, duelist ? slam.damage : 14)
     pushAway(player, counter.point, 0)
   }
   erupt(combat, player, hazard)
   erupt(combat, player, mark)
+}
+
+export function queueRune(combat: Combat, plan?: RunePlan) {
+  if (!plan || plan.mage !== combat.mage || combat.runeCooldown > bufferTicks || combat.pendingRune) return false
+  combat.pendingRune = plan
+  return true
+}
+
+function applyRune(combat: Combat, field: RuneCast, caster: Player, player: Player) {
+  followCaster(field, caster)
+  const { age, mage, point, contacts } = field
+  if (age < runeSpells[mage].windup) return
+  if (mage === 'Pyromancer' && caster.backdraft && !caster.backdraft.boosted && touchesLine(field, caster.position, 0.68)) {
+    caster.backdraft.boosted = true
+    caster.velocity.y = 22
+  }
+  const targets: (Player | Enemy)[] = caster === player ? activeEnemies(combat) : [player]
+  for (const target of targets) {
+    const here = target.position
+    if (mage === 'Battlemage') {
+      if (age !== repulsion.windup || target.invulnerable || !canRepel(field, target)) continue
+      pushAway(target, point, Math.atan2(point.x - caster.position.x, point.z - caster.position.z), repulsion.push)
+      continue
+    }
+    if (!touchesLine(field, here, 0.68)) {
+      contacts.delete(target)
+      continue
+    }
+    if (contacts.has(target)) continue
+    contacts.add(target)
+    if (target.invulnerable) continue
+    const damage = mage === 'Pyromancer' ? wall.damage : conduit.damage
+    if ('role' in target) hitOpponent(combat, target, damage)
+    else hurtPlayer(combat, damage)
+  }
+}
+
+function updateRunes(combat: Combat, player: Player) {
+  if (combat.runeCooldown) combat.runeCooldown--
+  if (combat.pendingRune && !combat.runeCooldown) {
+    combat.rune = activateRune(combat.pendingRune)
+    combat.pendingRune = undefined
+    combat.runeCooldown = runeSpells[combat.mage].cooldown
+  }
+  if (combat.rune) applyRune(combat, combat.rune, player, player)
+  if (combat.rivalRune) applyRune(combat, combat.rivalRune, combat.opponent, player)
+}
+
+function sweepStaff(combat: Combat, player: Player, aim: Aim) {
+  const point = { ...player.position, y: player.position.y + 1.1 }
+  const { direct } = projectilePath(combat, player.position, aim)
+  let direction = aim.direction
+  if (direct) {
+    const x = direct.position.x - player.position.x
+    const y = direct.position.y - player.position.y
+    const z = direct.position.z - player.position.z
+    const d = Math.hypot(x, y, z)
+    if (d && x * direction.x + y * direction.y + z * direction.z > 0) direction = { x: x / d, y: y / d, z: z / d }
+  }
+  combat.sweep = { point, direction, age: 0 }
+  for (const enemy of activeEnemies(combat)) {
+    if (inStrike(combat.sweep, enemy.position, combat.arena)) hitOpponent(combat, enemy, strike.damage)
+  }
+}
+
+function splitEmbers(combat: Combat) {
+  for (const shot of combat.bolts) {
+    if (shot.fanHits || (shot.kind !== 'ember' && shot.kind !== 'hostileEmber')) continue
+    const fire = hostile(shot) ? combat.rivalRune : combat.rune
+    if (!fire || fire.mage !== 'Pyromancer' || fire.age < wall.windup || !touchesLine(fire, shot.position, 0.18)) continue
+    shot.fanHits = new Set()
+    const { x, y, z } = shot.velocity
+    for (const angle of [-0.19, 0.19]) {
+      const velocity = { x: x * Math.cos(angle) - z * Math.sin(angle), y, z: z * Math.cos(angle) + x * Math.sin(angle) }
+      combat.bolts.push({ ...shot, position: { ...shot.position }, velocity })
+    }
+  }
 }
 
 function slamGuard(wave?: Wave) {
@@ -334,7 +424,7 @@ function advanceBolts(combat: Combat, player: Player) {
     if (contact.kind !== 'Impact') {
       let kind: ClashKind = contact.kind
       if (contact.kind === 'Clash' && contact.other.kind === 'hostileFire' && combat.bolts.includes(contact.other)) kind = 'Fireball incoming'
-      if (contact.kind === 'Blocked' && (shot.kind === 'bolt' || shot.kind === 'fireball')) kind = 'Rival blocked'
+      if (contact.kind === 'Blocked' && !hostile(shot)) kind = 'Rival blocked'
       combat.clash = { point, kind, age: 0 }
       continue
     }
@@ -345,15 +435,25 @@ function advanceBolts(combat: Combat, player: Player) {
         mark.triggeredBy = shot.kind === 'bolt' ? 'player' : 'rival'
       }
     }
+    const enemy = enemies[bodies.indexOf(contact.surface)]
+    const target = contact.surface === wizard ? player : enemy
+    if (target && shot.fanHits) {
+      if (shot.fanHits.has(target.position)) continue
+      shot.fanHits.add(target.position)
+    }
     if (shot.kind === 'hostileFire') {
-      if (!player.invulnerable && (contact.surface === wizard || inBlast(point, player.position, solids))) hurtPlayer(combat, 25)
+      const direct = contact.surface === wizard
+      if (!player.invulnerable && (direct || inBlast(point, player.position, solids))) {
+        hurtPlayer(combat, combat.duelist ? (direct ? fireball.damage : fireball.splash) : 25)
+        if (combat.duelist) pushAway(player, point, 0, fireball.push)
+      }
     } else if (contact.surface === wizard) {
       if (player.invulnerable) continue
-      hurtPlayer(combat, combat.duelist ? bolt.damage : 15)
+      hurtPlayer(combat, shot.kind === 'hostileEmber' ? ember.damage : combat.duelist ? bolt.damage : 15)
     }
-    const enemy = enemies[bodies.indexOf(contact.surface)]
     if (!enemy?.disabled && !enemy?.invulnerable) impact(combat, point, shot.kind, enemy)
   }
+  splitEmbers(combat)
 }
 
 export function updateCombat(combat: Combat, player: Player, aim?: Aim) {
@@ -380,6 +480,10 @@ function advanceCombat(combat: Combat, player: Player, aim?: Aim) {
   ageSpells(combat)
   updateSlam(combat, player, aim?.yaw ?? 0)
   if (combat.duelist && combat.opponent.health) updateDuelist(combat, player, combat.duelist)
+  if (combat.rivalSweep?.age === 0 && !player.invulnerable && inStrike(combat.rivalSweep, player.position, combat.arena)) {
+    hurtPlayer(combat, strike.damage)
+  }
+  updateRunes(combat, player)
   advanceBolts(combat, player)
   if (!combat.playerHealth && !combat.duelist) return false
   if (!combat.duelist) updateOpponents(combat, player)
@@ -392,12 +496,13 @@ function advanceCombat(combat: Combat, player: Player, aim?: Aim) {
   combat.buffered--
   if (combat.cooldown || !aim) return false
   combat.buffered = 0
-  combat.cooldown = Math.round(bolt.cooldown / step)
-  fire(combat, player.position, aim, 'bolt')
+  combat.cooldown = Math.round(kits[combat.mage].attack.cooldown / step)
+  if (combat.mage === 'Battlemage') sweepStaff(combat, player, aim)
+  else fire(combat, player.position, aim, combat.mage === 'Pyromancer' ? 'ember' : 'bolt')
   return true
 }
 
-export function queueBolt(combat: Combat) {
+export function queuePrimary(combat: Combat) {
   if (combat.cooldown > bufferTicks || combat.buffered) return false
   combat.buffered = bufferTicks
   return true

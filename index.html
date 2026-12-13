@@ -23,28 +23,32 @@
     <div id="round" hidden><small></small><div id="rivalCharges" hidden><span></span><span></span></div></div>
     <div id="warning" hidden><em>↑</em> <span></span><i></i></div>
     <div id="bearing" hidden>↑</div>
-    <div id="hover" hidden>Suspended<i></i></div>
-    <div id="defeat" hidden><strong></strong><div></div><small>R to retry · 1–4 to switch</small></div>
+    <div id="hover" hidden><span>Suspended</span><i></i></div>
+    <div id="defeat" hidden><strong></strong><div></div><small>R to retry · Esc to select wizards</small></div>
     <aside>
       <div id="health"><span><i></i></span><b>100 HP</b></div>
-      <div id="charge"><kbd>Space</kbd> Propulsion <span></span><span></span><b>Ready</b></div>
+      <div id="charge"><kbd>Space</kbd> <strong></strong><span></span><span></span><b>Ready</b></div>
       <div id="roll"><kbd>Shift</kbd> Roll <b>Ready</b></div>
-      <div id="bolt"><kbd>LMB</kbd> Arcane Bolt <b>Ready</b> <span id="hits">0 hits</span></div>
-      <div id="slam"><kbd>RMB</kbd> Ground Slam <b>Ready</b></div>
-      <div id="rupture"><kbd>Q</kbd> Arcane Rupture <b>Ready</b></div>
+      <div id="primary"><kbd>LMB</kbd> <strong></strong><b>Ready</b> <span id="hits">0 hits</span></div>
+      <div id="signature"><kbd>RMB</kbd> <strong></strong><b>Ready</b></div>
+      <div id="tactical"><kbd>Q</kbd> <strong></strong><b>Ready</b></div>
     </aside>
     <div id="prompt">
-      <small>Battlemage · Solo modes</small>
+      <small>Highcast</small>
       <nav aria-label="Choose mode">
-        <label><input type="radio" name="arena" checked><kbd>1</kbd> Free Practice <span>Train with a dummy</span></label>
+        <label><input type="radio" name="arena"><kbd>1</kbd> Free Practice <span>Train with a dummy</span></label>
         <label><input type="radio" name="arena"><kbd>2</kbd> The Gauntlet <span>Survive three wizards</span></label>
         <label><input type="radio" name="arena"><kbd>3</kbd> The Hunt <span>Defeat the runner</span></label>
-        <label><input type="radio" name="arena"><kbd>4</kbd> The Duel <span>Face a Battlemage</span></label>
+        <label><input type="radio" name="arena" checked><kbd>4</kbd> The Duel <span>Choose your rival</span></label>
       </nav>
-      <p></p>
+      <section id="roster">
+        <div id="playerPick" role="radiogroup" aria-label="Your wizard"><small>You</small></div>
+        <div id="rivalPick" role="radiogroup" aria-label="Opponent"><small>Opponent</small></div>
+      </section>
+      <section id="loadout" aria-label="Your spells"></section>
+      <p id="hint"></p>
       <button>Click to enter</button>
-      <div><kbd>LMB</kbd> Arcane Bolt <kbd>RMB</kbd> Ground Slam <kbd>Q</kbd> Aim Rupture → <kbd>LMB</kbd> Place</div>
-      <div><kbd>WASD</kbd> Move <kbd>Mouse</kbd> Aim <kbd>Space</kbd> Burst ×2 <kbd>Shift</kbd> Roll</div>
+      <div class="controls"><kbd>WASD</kbd> Move <kbd>Mouse</kbd> Aim <kbd>Shift</kbd> Roll <kbd>R</kbd> Reset <kbd>Esc</kbd> Select wizard</div>
     </div>
     <div id="shortcuts"><div><kbd>M</kbd> <span>Attacking</span> <kbd>T</kbd> Spawn</div><kbd>1–4</kbd> Mode <kbd>R</kbd> Reset <kbd>Esc</kbd> Pause</div>
     <output hidden></output>

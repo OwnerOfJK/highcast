@@ -1,61 +1,81 @@
-# 3D Wizard Duel
+# Highcast · 3D Wizard Duel
 
 The long-term goal is an online duel between two wizards in a vertical arena. Players win openings by anticipating where their opponent will move, dodging attacks and choosing where to land.
 
-The prototype is a **solo browser playground**. Practice the kit against a dummy, survive attacks from three wizards, pursue a fleeing opponent or duel another Battlemage. The tests should tell us when to move, which routes feel expressive and where spells create openings.
+The prototype is a **solo browser playground**. Choose a Battlemage, Pyromancer or Stormcaller in any arena. The Duel opens by default. Choose your wizard and a computer-controlled opponent independently to try all nine matchups, including mirrors.
 
 ## What a fight should feel like
 
-When your opponent starts casting, decide whether to save Ground Slam for a block or close the gap. To attack, mark the ground a few metres behind them. Burst toward them and arm Ground Slam in flight. On landing, interrupt their cast and push them into the mark. Aim a Bolt as the eruption lifts them.
+A Pyromancer raises a wall behind you. You can spend Ground Slam to block the incoming Fireball, or use Propulsion to get in close. The Pyromancer leaps backwards. Fire Repulsion from the rune behind them to push them back into reach. If they fly clear, keep your second charge to chase their landing.
+
+The same floating runes give each wizard a different way to control the fight. The Battlemage changes where an opponent lands. The Pyromancer makes crossing a line dangerous. The Stormcaller moves the line through an opponent.
 
 ## Controls
 
-Use an over-the-shoulder third-person camera. The mouse controls the camera and aim freely, including above and below the wizard. Every wizard will share the same inputs for a primary spell, a signature spell, a tactical spell, mobility and a directional roll. The **Battlemage** is the first playable wizard.
+| Input | Battlemage | Pyromancer | Stormcaller |
+| --- | --- | --- | --- |
+| Left click | Arcane Strike | Ember | Lightning Bolt |
+| Right click | Ground Slam | Fireball | Thunderstorm |
+| Q | Repulsion | Flame Wall | Conduit |
+| Space | Propulsion | Backdraft | Orbit |
+| Shift + direction | Roll | Roll | Roll |
 
-| Input | Action |
-| --- | --- |
-| WASD | Move on the ground |
-| Mouse | Look and aim |
-| Space | Burst to the targeted ledge, opponent or floating rune |
-| Shift + movement direction | Roll on the ground |
-| Left click | Cast Arcane Bolt or confirm a Rupture preview |
-| Right click | Use Ground Slam or arm it for landing |
-| Q | Preview Arcane Rupture. Press Q again to cancel |
-| M | Cycle between Attacking, Mobile and Passive practice |
-| T | Cycle the three Free Practice starting positions |
-| R | Restart the current run |
-| 1 / 2 / 3 / 4 | Enter Free Practice / The Gauntlet / The Hunt / The Duel |
-| Esc | Pause and release the cursor to tune settings |
+Use WASD to move and the mouse to turn the over-the-shoulder camera. Aim and cast while running, rolling, rising, hovering, falling or using mobility. Each spell has an independent cooldown. Pressing up to 100 ms early queues one cast.
 
-## Movement
+**Placing spells.** Press Q to preview a rune spell. Aim at a visible floating rune or toward the ground beneath it. Left click to confirm or press Q again to cancel. Thunderstorm uses the same controls with right click instead of Q and targets the ground. An invalid click keeps the preview open and spends nothing.
 
-**Propulsion** moves the wizard quickly to a visible, reachable target. Aim at the top or upper 2 m of a platform for a mint lock. A 0.75 m margin above and beside the lip helps with quick flicks. Aim at an opponent for a gold lock. Direct hits take priority over edge assistance. Press Space to commit to the destination. A miss, a blocked route or an unsafe landing leaves the charge available.
+**Mobility.** Each wizard starts with two charges in every arena. Each takes 3 seconds to refill, one at a time. Spending the second preserves progress on the first. Mint diamonds show your charges. Red diamonds show the rival’s charges in The Duel.
 
-An opponent burst normally stops 2.5 m short along the approach direction. On a narrow platform, land closer or to one side to keep both feet on the platform, leaving at least 1.25 m of separation. A route can rise early to clear a lower pillar. The destination stays fixed if the opponent moves. The camera and spell aim remain under player control throughout the burst. Propulsion travels at 24 m/s. Any visible platform with a clear route is in range. Opponent targeting and the route to the landing are limited to 26 m.
+**Rolling** moves 3.5 m in the chosen direction over 250 ms, with invulnerability for the first 150 ms. Rolls require ground contact, have a 750 ms cooldown and cost no mobility charges.
 
-Aim at a new target and press Space again during a burst to redirect immediately. You have two charges in every arena. Each takes 3 seconds to refill, one at a time. Spending the second preserves progress on the first. Your mint diamonds show the refill. When both are empty, a countdown shows when you can burst again. In **The Duel**, red diamonds show the rival’s charges.
+**Changing a match.** Press Esc to pause and select wizards or tune settings. Changing either wizard starts a fresh round. Press R to retry the same matchup. Use 1–4 to switch arenas.
 
-In the cathedral, observatory and duel hall, mint edges mark permanent landings. A violet lock targets a **floating rune**. On arrival you can aim, cast or redirect for 0.75 s before you fall. Ground Slam stays armed until you land.
+## Battlemage
 
-**Rolling** moves 3.5 m in the chosen direction over 250 ms, with invulnerability for the first 150 ms. Rolls have a 750 ms cooldown and cost no Propulsion charges. You can aim, cast or start a burst during a roll.
+Close the gap, choose which side to land on and keep the opponent within reach.
 
-## Casting
+- **Arcane Strike** sweeps a forward arc up to 6 m away for 22 damage. Aim vertically to catch a rising opponent. Cover stops the sweep. Recharges in 0.52 s.
+- **Ground Slam** hits within 3.5 m for 24 damage, interrupts a cast winding up and pushes the opponent up to 5 m away. It blocks incoming projectiles for 150 ms. Right click in the air to arm it for your next landing, even after a redirect or a vault. Recharges in 3 s from impact.
+- **Repulsion** pulses from a chosen rune after 0.25 s. It pushes opponents within 10 m up to 8 m away from the rune, including opponents in flight up to 1 m above the anchor. It deals no damage. Pick a rune behind someone to bring them closer, or one beside them to knock them off course. Cover stops the pulse. Recharges in 4 s.
+- **Propulsion** travels at 24 m/s. Aim at a platform for a mint lock, an opponent for gold or a floating rune for violet. Press Space to commit. A miss, a blocked route or an unsafe landing costs nothing.
 
-Cast while running, rolling, bursting, hovering, rising or falling. Aim stays free until release, and projectiles leave the staff with their own velocity. Each spell has an independent cooldown. Pressing up to 100 ms early queues one cast for when the spell is ready.
+### Choosing a landing
 
-| Spell | Behavior | What it rewards |
-| --- | --- | --- |
-| Arcane Bolt | Fires immediately at 28 m/s for 18 damage. Recharges in 0.45 s. | Precise aim and sustained pressure |
-| Ground Slam | Hit opponents within 3.5 m for 24 damage, interrupt a spell winding up and push them up to 5 m directly away. Block incoming projectiles for 150 ms. Recharges in 3 s from impact. | Choosing between a defensive block and an aggressive push |
-| Arcane Rupture | Mark a 3 m radius on the floor or a platform. It erupts after 2 s or sooner if hit by a Bolt. Deals 24 damage and launches anyone still inside 3.5 m upward, including you. Recharges in 5 s. | Denying space and setting up a follow-up shot |
+Aim at the top or upper 2 m of a platform. A 0.75 m margin above and beside the lip helps with quick flicks. Direct hits take priority over edge assistance. Any visible platform with a clear route is in range. On a rune you can aim, cast or redirect for 0.75 s before you fall.
 
-**Placing Rupture.** Press Q to see a violet ring. Left click to place it or press Q again to cancel. You can move, burst and Slam while aiming. Aim at a visible opponent’s torso or head to place the mark on the surface directly below them. A violet chevron under the crosshair confirms this. Aim past their legs or to one side to place a trap farther away. The mark stays where you cast it. An invalid click keeps the preview open and spends nothing.
+An opponent burst normally stops 2.5 m short along the approach direction. On a narrow platform, land closer or to one side to keep both feet on the platform, leaving at least 1.25 m of separation. A route can rise early to clear a lower pillar. Opponent targeting and the route to the landing are limited to 26 m. The destination stays fixed if the opponent moves.
 
-**Triggering Rupture.** The rim turns gold after 0.5 s. Either wizard can hit exposed ground inside either ring with an Arcane Bolt. The Bolt is consumed and the circle collapses for 0.25 s before erupting. The first shot to speed up the eruption wins. A shot that hits a wizard, cover or another Bolt first cannot trigger the mark. Aim at the floor beside your target. Roll through the eruption or use Propulsion to get clear.
+Spend the second charge during the approach to **vault** over the original target position and land on the far side. A clear route and a supported landing are required. Aim at a different ledge or rune to redirect instead. Vaulting reverses the direction of a landing Slam if the opponent stays put.
 
-**Timing Slam.** Right click on the ground for immediate impact. In the air, a glowing fist signals that Slam will trigger on the first landing, even after redirecting or hovering. The shockwave respects cover and elevation. Walls stop the push, and opponents can fall from ledges. Slam can interrupt an incoming cast or the runner’s counter. A mark already placed still erupts.
+## Pyromancer
 
-**Intercepting projectiles.** Opposing Bolts cancel on direct contact in flight. Two Fireballs do the same. A Fireball passes through a Bolt and destroys it. Slam’s brief block starts on impact and destroys incoming Bolts and Fireballs within reach without triggering an explosion. Cover stops spells, including the block.
+Choose a line to defend. Fire through it, blast an opponent across it or use it to escape.
+
+- **Ember** travels at 27 m/s for 16 damage. Passing through your own Flame Wall splits it into a fan of three. Each target takes damage at most once per fan. Recharges in 0.42 s.
+- **Fireball** takes 0.3 s to cast. Aim until release. It travels at 16 m/s, deals 36 direct damage or 24 splash damage within 2.5 m and pushes victims up to 6 m away from the explosion. Recharges in 3 s.
+- **Flame Wall** links the selected rune to two nearby runes. Two curtains rise after 0.3 s and last 4 s. An opponent takes 16 damage on entry and must leave before taking damage again. Recharges in 6 s.
+- **Backdraft** launches you backwards relative to the camera. Steer with WASD while aiming independently. Crossing your own active wall grants an extra upward impulse once per leap.
+
+## Stormcaller
+
+Predict a landing and sweep the opponent’s escape route while the storm arms.
+
+- **Lightning Bolt** travels at 44 m/s for 18 damage. Shoot the ground inside an armed storm to trigger it early. Recharges in 0.45 s.
+- **Thunderstorm** marks a circle with a 3 m radius on the floor or a platform. It erupts after 2 s for 24 damage and launches anyone still inside 3.5 m upward, including you. Recharges in 5 s.
+- **Conduit** connects a rune to you. After 0.3 s the line becomes dangerous for 3 s, dealing 22 damage each time it crosses an opponent. Move to change the angle. Cover cuts the line short. Recharges in 5 s.
+- **Orbit** swings you around a visible rune within 36 m horizontally for up to 1.25 s. Hold A or D at launch to choose the direction. If you have no rune under the crosshair, Space can use your visible Conduit rune. Press Space again to release early and carry momentum without spending a second charge.
+
+### Timing a storm
+
+Aim at a visible opponent’s torso or head to place the mark on the surface directly below them. A chevron under the crosshair confirms this. Aim past their legs or to one side to place a trap farther away. The mark stays where you cast it.
+
+The rim turns gold after 0.5 s. A Lightning Bolt hitting exposed ground inside the circle starts a 0.25 s fuse if it would make the eruption happen sooner. In a mirror match, either Stormcaller can trigger either mark. A shot that hits a wizard, cover or another projectile first cannot trigger the mark. Aim at the floor beside your target.
+
+## Spell interactions
+
+Opposing Embers and Lightning Bolts cancel on direct contact. Two Fireballs do the same. A Fireball passes through a smaller projectile and destroys it. Slam’s brief block starts on impact and destroys incoming projectiles within reach without triggering an explosion.
+
+Knockback can interrupt a movement ability or send a wizard off a ledge. Walls stop the push. A spell already placed stays active if its caster is displaced. Roll through a damaging line or a timed eruption, or spend a charge to get clear.
 
 ## Solo arenas
 
@@ -73,7 +93,7 @@ In the original training court, press T to cycle between the floor and two eleva
 
 Survive as long as you can in the cathedral. The nave leaves you exposed. Six pillars break sightlines, wall balconies flank the aisle and suspended chandeliers give you a way across it. Three wizards attack from different heights. The ground wizard locks a bolt onto your position. The left balcony wizard leads your movement with splash damage. The right balcony wizard can mark the ground beneath you even behind cover. Watch the red circle and move before it erupts.
 
-The wizards stay where they land. Rupture can launch them and Slam can knock them off balconies. Deal 100 damage to defeat a wizard. Its spells already in flight remain dangerous, and it respawns at its original post after four seconds.
+The wizards stay where they land. Thunderstorm can launch them and Slam can knock them off balconies. Deal 100 damage to defeat a wizard. Its spells already in flight remain dangerous, and it respawns at its original post after four seconds.
 
 ### 3 · The Hunt
 
@@ -81,33 +101,26 @@ Defeat a 100 HP runner inside a circular observatory. Follow its gold trail to i
 
 ### 4 · The Duel
 
-Fight a computer-controlled Battlemage in a 90 m circular hall. The central 40 m stays clear for long bursts. Four blocks provide cover off to the sides. Eight wall galleries and eight floating runes offer high angles and escape routes. Both wizards have 100 HP, the same three spells, Propulsion and Roll. The first to reach zero HP loses. A simultaneous knockout is a draw.
+Fight a computer-controlled wizard in a 90 m circular hall. The central 40 m stays clear for long bursts. Four blocks provide cover off to the sides. Eight wall galleries and eleven floating runes offer high angles, spell combinations and escape routes. Both wizards have 100 HP. The first to reach zero HP loses. A simultaneous knockout is a draw.
 
-The rival leads its Bolts and commits its aim 0.25 s before release. Circling in one direction lets it predict your path and fire more often. Reverse when the warning rune appears or take cover to force a new angle.
-
-A straight rush gives the rival time to roll and mark your landing. Redirect to a rune or bait the roll into a Rupture of your own. The rival can shoot either mark if it expects you to be inside when it erupts.
-
-A red line and landing circle show where the rival plans to burst and Slam. It commits 0.45 s before departure. Move out, roll through the impact or interrupt it with your own Slam. A defensive block spends the same 3 s Slam cooldown, so baiting a block gives you an opening to close the gap.
+- **Against a Battlemage**, watch for a red approach line and landing circle. The rival commits 0.45 s before a rushing Slam. Dodge late or interrupt it. Bait a defensive block to take Slam out of play for 3 s.
+- **Against a Pyromancer**, watch for Embers fanning out through a wall. Save a roll for the Fireball or close the gap after Backdraft.
+- **Against a Stormcaller**, avoid circling in one direction. The rival leads shots and can mark the landing of a predictable rush. Change direction after the warning rune appears or take cover to force a new angle.
 
 ## Playtest order
 
-Start with the camera, room, collision, gravity and one burst. Can you reliably land on a chosen pillar and look around in flight without drifting off course?
+1. **Battlemage versus Pyromancer.** Can you use Repulsion to close the gap after Backdraft? Switch sides. Can the Pyromancer hold a lane without retreating forever?
+2. **Pyromancer versus Stormcaller.** Can Fireball force the Stormcaller across a wall? Can Orbit sweep Conduit behind cover as you change angles?
+3. **Stormcaller versus Battlemage.** Can you bait a rush into Thunderstorm? Can the Battlemage break an Orbit and still have a charge to chase the landing?
+4. **Mirror matches.** Try a vault against an incoming Slam, a Fireball through a fan of Embers and a Bolt into the other wizard’s storm. Can you tell whose spells are dangerous?
 
-1. **Attack on the move.** Burst toward the dummy, fire during the approach, or cast sideways on the way to a platform. Can you keep aiming through arrival?
-2. **Redirect and evade.** Add incoming shots, health, rolling and the second charge. Can you dodge and redirect deliberately under pressure?
-3. **Combine spells.** Can you push the dummy into a pending eruption, hit it as it rises, or intercept a shot with a Bolt? When is it worth saving Slam for a block?
-4. **Compare arenas.** Which routes make you choose between taking cover, gaining height and closing distance? Can you read the next threat or escape in time to respond?
-5. **Duel a Battlemage.** Can you force the rival to spend a burst or its Slam, then punish it? Does saving your second charge for an escape feel worthwhile?
-
-Tune burst speed, opponent range, arrival distance, recharge time, dodge timing, spell damage and arena distances through play.
+Compare the matchups before tuning damage. Look for unavoidable sequences, excessive downtime and situations where spending the second charge is always the right move.
 
 ## Later milestones
 
 - Use Gauntlet, Hunt and Duel playtests to choose the sightlines, escape routes and elevation changes for the final 1v1 arena.
-- Play online 1v1 on separate machines. Start both players with the same wizard and abilities. Add matchmaking, shared arena spawns and a countdown.
-- Once the Battlemage feels good, try a Pyromancer with Ember, Fireball, Flame Wall and Flame Dash, then a Stormcaller with Lightning Bolt, Chain Lightning, Vortex and Blink. Both keep Roll.
-- The future Pyromancer’s Fireball already supports free aim during a 0.3 s windup, 16 m/s travel, 36 direct damage or 24 splash damage within 2.5 m, and a 3 s cooldown. Playtest radial displacement when the Pyromancer becomes playable.
+- Once the solo fights work, test online 1v1 on separate machines with shared arena spawns and a countdown.
 
 ## Technical direction
 
-Start in the browser with primitive geometry and placeholder characters. Keep movement, collision, spellcasting and combat rules separate from camera and input handling so a remote player can eventually use the same rules. Choose the rendering and physics libraries during implementation. Networking and visual polish can wait until the solo prototype is fun.
+Use TypeScript and Three.js in the browser. Run movement, collision, spellcasting and combat at 120 fixed steps per second, independently of camera and input handling. Keep networking out of the solo playtest.

@@ -3,10 +3,13 @@ import { arenas, duel, gauntlet, hunt, platforms, practice, walls, type Arena, t
 import { block, gold, mesh, mint, ring } from './shapes'
 import { buildCathedral, buildDuelHall, buildObservatory } from './architecture'
 import { counterTicks, disableTicks, type Enemy } from './opponents'
-import { boltCueTicks } from './duel'
+import { attackCue } from './duel'
+import { kits, type Mage } from './spells'
+import { runePlan, targetRune } from './runes'
+import { runeEffects } from './runeEffects'
 import { buildAnchors, fistMagic, spellEffects, staffMagic, warningRune } from './magic'
 import { rollTicks, step, type Player } from './movement'
-import { aimRupture, bolt, fireball, slam, windupTicks, maxHealth, staffTip, type Combat } from './combat'
+import { aimRupture, fireball, slam, windupTicks, maxHealth, staffTip, type Combat } from './combat'
 import { firstHit } from './collision'
 
 function markHeight(parent: THREE.Object3D, height: number, depth: number) {
@@ -101,9 +104,35 @@ function buildSky(scene: THREE.Scene) {
   scene.background = sky
 }
 
-function buildWizard() {
+const robes = { Battlemage: 0x5036aa, Pyromancer: 0xb22d2a, Stormcaller: 0x245dae }
+
+function headpiece(mage: Mage) {
+  const crown = new THREE.Group()
+  const shadow = 0x171536
+  if (mage === 'Battlemage') {
+    crown.rotation.z = -0.09
+    mesh(crown, new THREE.CylinderGeometry(0.58, 0.6, 0.06, 12), shadow, 0, 0, 0)
+    mesh(crown, new THREE.ConeGeometry(0.36, 0.66, 10), robes[mage], 0, 0.35, 0)
+    mesh(crown, new THREE.CylinderGeometry(0.3, 0.35, 0.08, 10), gold, 0, 0.1, 0)
+    return crown
+  }
+  const fiery = mage === 'Pyromancer'
+  mesh(crown, new THREE.CylinderGeometry(0.32, 0.38, 0.25, 10), shadow, 0, 0.1, 0)
+  mesh(crown, new THREE.CylinderGeometry(0.32, 0.365, 0.06, 10), gold, 0, 0.13, 0)
+  for (let i = -2; i <= 2; i++) {
+    const h = fiery ? 0.73 - Math.abs(i) * 0.16 : 0.25 + 0.2 * Math.abs(i)
+    const color = i % 2 ? robes[mage] : kits[mage].color
+    const crest = mesh(crown, new THREE.ConeGeometry(0.145, h, 5), color, i * 0.156, 0.18 + h * 0.4, 0, false)
+    crest.rotation.z = -i * (fiery ? 0.16 : 0.34)
+    crest.rotation.x = fiery ? 0.42 : 0.12
+  }
+  return crown
+}
+
+function buildWizard(mage: Mage) {
   const wizard = new THREE.Group()
-  const robe = 0x473499
+  const robe = robes[mage]
+  const accent = kits[mage].color
   const shadow = 0x171536
   for (const x of [-0.16, 0.16]) {
     block(wizard, shadow, x, 0.18, 0, 0.2, 0.36, 0.26)
@@ -113,15 +142,22 @@ function buildWizard() {
   mesh(wizard, new THREE.CylinderGeometry(0.28, 0.47, 1, 9), robe, 0, 0.77, 0)
   mesh(wizard, new THREE.CylinderGeometry(0.47, 0.48, 0.05, 9), gold, 0, 0.3, 0)
   mesh(wizard, new THREE.IcosahedronGeometry(0.285, 1), shadow, 0, 1.45, 0)
-  mesh(wizard, new THREE.CylinderGeometry(0.32, 0.39, 0.16, 9), 0xff954c, 0, 1.25, 0)
+  mesh(wizard, new THREE.CylinderGeometry(0.32, 0.39, 0.16, 9), mage === 'Battlemage' ? 0xff954c : accent, 0, 1.25, 0)
   block(wizard, gold, 0, 0.98, 0.36, 0.17, 0.17, 0.04, false).rotation.z = Math.PI / 4
-  const hat = new THREE.Group()
-  wizard.add(hat)
+  const hat = headpiece(mage)
   hat.position.y = 1.58
-  hat.rotation.z = -0.09
-  mesh(hat, new THREE.CylinderGeometry(0.58, 0.6, 0.06, 12), shadow, 0, 0, 0)
-  mesh(hat, new THREE.ConeGeometry(0.36, 0.66, 10), robe, 0, 0.35, 0)
-  mesh(hat, new THREE.CylinderGeometry(0.3, 0.35, 0.08, 10), gold, 0, 0.1, 0)
+  wizard.add(hat)
+  if (mage === 'Battlemage') {
+    for (const sign of [-1, 1]) {
+      const plate = mesh(wizard, new THREE.OctahedronGeometry(0.22), gold, 0.36 * sign, 1.21, 0)
+      plate.scale.set(1.05, 0.62, 1.1)
+    }
+  } else {
+    for (const sign of [-1, 1]) {
+      const trim = block(wizard, accent, sign * 0.14, 0.72, 0.365, 0.04, 0.65, 0.04, false)
+      trim.rotation.z = sign * 0.35
+    }
+  }
   const arm = new THREE.Group()
   wizard.add(arm)
   arm.position.set(0.32, 1.24, 0)
@@ -134,8 +170,8 @@ function buildWizard() {
   const tip = new THREE.Group()
   staff.add(tip)
   tip.position.y = staffTip.y - arm.position.y - staff.position.y
-  mesh(tip, new THREE.OctahedronGeometry(0.13), mint, 0, 0, 0, false).scale.y = 1.5
-  const charge = staffMagic(tip)
+  mesh(tip, new THREE.OctahedronGeometry(0.13), accent, 0, 0, 0, false).scale.y = 1.5
+  const charge = staffMagic(tip, accent)
 
   function cast(progress: number, heat: number, strike: number, combat: Combat) {
     const armed = combat.pendingSlam
@@ -146,6 +182,7 @@ function buildWizard() {
     const sweep = progress < 0.24 ? Math.sin(progress / 0.24 * Math.PI / 2) : (1 - progress) ** 2 / 0.76 ** 2
     arm.rotation.x = sweep * 1.25 - heat * 0.42
     staff.rotation.x = -sweep * 2.45
+    arm.rotation.y = combat.sweep ? (progress - 0.18) * 4 : 0
     staff.rotation.z = -sweep * 0.35
     charge(progress, heat, combat.mark)
   }
@@ -168,6 +205,7 @@ function buildTarget(scene: THREE.Scene, dummy: boolean) {
   const head = mesh(model, new THREE.IcosahedronGeometry(0.37, 1), coral, 0, 1.91, 0, false)
   block(model, 0x361a40, 0, 1.94, 0.29, 0.52, 0.14, 0.15)
   block(model, gold, 0, 1.94, 0.38, 0.28, 0.05, 0.03, false)
+  const hats = new Map<Mage, THREE.Group>()
   if (dummy) {
     mesh(model, new THREE.CylinderGeometry(0.35, 0.58, 0.24, 8), 0x39263f, 0, 0.12, 0)
     block(model, 0x703949, 0, 0.68, 0, 0.26, 1, 0.26)
@@ -178,7 +216,14 @@ function buildTarget(scene: THREE.Scene, dummy: boolean) {
     for (const y of [0.12, 1.36]) mesh(model, new THREE.CylinderGeometry(0.64, 0.66, 0.064, 12), gold, 0, y, 0, false)
     block(model, gold, -0.61, 1.13, 0.34, 0.07, 2.2, 0.07)
     mesh(model, new THREE.OctahedronGeometry(0.19), coral, -0.61, 2.26, 0.34, false).scale.y = 1.6
-    mesh(model, new THREE.ConeGeometry(0.42, 0.6, 8), 0x452248, 0, 2.21, 0)
+    for (const mage of Object.keys(kits) as Mage[]) {
+      const hat = headpiece(mage)
+      hat.rotation.y = Math.PI
+      hat.position.y = 2.05
+      hat.scale.set(1.05, 0.76, 1.05)
+      hats.set(mage, hat)
+      model.add(hat)
+    }
   }
   const bar = new THREE.Group()
   body.add(bar)
@@ -186,10 +231,12 @@ function buildTarget(scene: THREE.Scene, dummy: boolean) {
   block(bar, 0x1b102d, 0, 0, 0, 2.3, 0.22, 0.02, false)
   const health = block(bar, coral, 0, 0, 0.02, 2.2, 0.13, 0.01, false)
 
-  const robes = { Dummy: coral, Arcane: 0xff6475, Pyromancer: 0xff9229, Earth: 0xffbd67, Runner: 0xff467d, Battlemage: 0xff4b56 }
-  return (enemy: Enemy | undefined, camera: THREE.Camera, player: Vector, marking = 0) => {
+  const colors = { Dummy: coral, Arcane: 0xff6475, Pyromancer: 0xff9229, Earth: 0xffbd67, Runner: 0xff467d, Battlemage: 0xc476ff, Stormcaller: 0x66ceff }
+  return (enemy: Enemy | undefined, camera: THREE.Camera, player: Vector, marking = 0, duelist?: Combat['duelist']) => {
     body.visible = !!enemy
     if (!enemy) return
+    const mage = duelist?.mage ?? (enemy.role === 'Pyromancer' ? 'Pyromancer' : 'Battlemage')
+    for (const [name, hat] of hats) hat.visible = name === mage
     body.position.copy(enemy.position)
     model.visible = !enemy.disabled
     const aim = enemy.lockedAim ?? player
@@ -199,7 +246,7 @@ function buildTarget(scene: THREE.Scene, dummy: boolean) {
     model.position.y = -model.scale.y
     axis.set(enemy.rollDirection.z, 0, -enemy.rollDirection.x).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -body.rotation.y)
     pivot.quaternion.setFromAxisAngle(axis, -2 * Math.PI * roll)
-    const cue = enemy.role === 'Battlemage' ? boltCueTicks : windupTicks
+    const cue = duelist ? attackCue(duelist) : windupTicks
     const windup = enemy.lockedAim ? 1 - enemy.attackIn / cue : 0
     const counter = enemy.counterIn ? 1 - enemy.counterIn / counterTicks : 0
     warn(enemy.disabled ? 0 : Math.max(windup, counter, enemy.role === 'Earth' ? marking : 0))
@@ -208,11 +255,13 @@ function buildTarget(scene: THREE.Scene, dummy: boolean) {
     health.scale.x = 2.2 * fraction
     health.position.x = (health.scale.x - 2.2) / 2
     health.material.color.setHex(enemy.disabled ? 0xb7afca : coral)
-    const color = enemy.hitFlash > 0 ? 0xfff4ce : robes[enemy.role]
+    const color = enemy.hitFlash > 0 ? 0xfff4ce : colors[enemy.role]
     head.material.color.setHex(color)
     torso.material.color.setHex(color)
   }
 }
+
+export type Placement = 'storm' | 'rune' | undefined
 
 export function createView(canvas: HTMLCanvasElement) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
@@ -268,11 +317,19 @@ export function createView(canvas: HTMLCanvasElement) {
   const drawDummy = buildTarget(scene, true)
   const wizards = Array.from({ length: 3 }, () => buildTarget(scene, false))
   const drawSpells = spellEffects(scene, camera)
-  const { wizard, cast } = buildWizard()
+  const drawRunes = runeEffects(scene)
   const pivot = new THREE.Group()
   scene.add(pivot)
-  pivot.add(wizard)
-  wizard.position.y = -0.9
+  const models = {
+    Battlemage: buildWizard('Battlemage'),
+    Pyromancer: buildWizard('Pyromancer'),
+    Stormcaller: buildWizard('Stormcaller'),
+  }
+  for (const { wizard } of Object.values(models)) {
+    pivot.add(wizard)
+    wizard.visible = false
+  }
+  let wizard = models.Battlemage.wizard
   const axis = new THREE.Vector3()
   const shadow = mesh(scene, new THREE.CircleGeometry(0.52, 32), 0x11112b, 0, 0, 0, false)
   shadow.rotation.x = -Math.PI / 2
@@ -299,11 +356,12 @@ export function createView(canvas: HTMLCanvasElement) {
   let nextSpark = 0
   let flare = 0
 
-  function render(position: Vector, yaw: number, pitch: number, player: Player, dt: number, combat: Combat, placing: boolean) {
+  function render(position: Vector, yaw: number, pitch: number, player: Player, dt: number, combat: Combat, placing: Placement) {
     const { arena } = player
     setArena(arena)
-    court.drawAnchors(position)
-    const dashing = player.path.length > 0
+    wizard.visible = false
+    wizard = models[combat.mage].wizard
+    const dashing = player.path.length > 0 || !!player.backdraft || !!player.orbit
     flare = THREE.MathUtils.damp(flare, dashing ? 5 : 0, 22, dt)
     camera.fov = options.fov + flare
     camera.updateProjectionMatrix()
@@ -314,6 +372,7 @@ export function createView(canvas: HTMLCanvasElement) {
     }
     if (dashing) {
       const spark = sparks[nextSpark++ % sparks.length]
+      spark.material.color.setHex(kits[combat.mage].color)
       spark.visible = true
       spark.scale.setScalar(1)
       spark.position.copy(position)
@@ -335,19 +394,23 @@ export function createView(canvas: HTMLCanvasElement) {
     shadow.position.set(position.x, (floor?.surface ?? 0) + 0.025, position.z)
 
     const ray = aim(position, yaw, pitch)
-    const preview = placing ? aimRupture(combat, ray) : undefined
-    const boltProgress = Math.max(0, 1 - combat.cooldown * step / bolt.cooldown)
+    const preview = placing === 'storm' ? aimRupture(combat, ray) : undefined
+    const anchor = placing === 'rune' ? targetRune(player, ray) : undefined
+    const plan = anchor ? runePlan(combat.mage, player, anchor) : undefined
+    court.drawAnchors(position, anchor)
+    const boltProgress = Math.max(0, 1 - combat.cooldown * step / kits[combat.mage].attack.cooldown)
     const sinceFire = fireball.cooldown - combat.fireballCooldown - fireball.windup
     const fireProgress = sinceFire < 0 ? 1 : sinceFire * step / 0.45
     const heat = combat.fireballIn ? 1 - combat.fireballIn / fireball.windup : 0
-    cast(Math.min(boltProgress, fireProgress), heat, strike, combat)
+    models[combat.mage].cast(Math.min(boltProgress, fireProgress), heat, strike, combat)
     drawDummy(arena === practice ? combat.opponent : undefined, camera, position)
     const { hazard } = combat
     const mark = hazard && hazard.age < hazard.eruptsAt ? hazard.age / hazard.eruptsAt : 0
-    wizards.forEach((draw, index) => draw(arena === practice ? undefined : combat.enemies[index], camera, position, mark))
+    wizards.forEach((draw, index) => draw(arena === practice ? undefined : combat.enemies[index], camera, position, mark, combat.duelist))
     drawSpells(combat, preview)
+    drawRunes(combat, player, plan)
     renderer.render(scene, camera)
-    return { ...ray, preview }
+    return { ...ray, preview, plan }
   }
 
   function aim(position: Vector, yaw: number, pitch: number) {

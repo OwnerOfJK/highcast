@@ -69,9 +69,9 @@ function motes(parent: THREE.Object3D, count: number) {
   })
 }
 
-export function staffMagic(tip: THREE.Object3D) {
-  const glow = light(tip, halo, aqua, 0.6)
-  const rune = light(tip, seal, aqua, 1)
+export function staffMagic(tip: THREE.Object3D, accent: number) {
+  const glow = light(tip, halo, accent, 0.6)
+  const rune = light(tip, seal, accent, 1)
   const imprint = light(tip, seal, iris, 1)
   const wisps = motes(tip, 8)
   const ember = light(tip, halo, 0xff720a, 1)
@@ -143,8 +143,9 @@ export function buildAnchors(parent: THREE.Group, arena: Arena) {
     ring(rune, 0.85, 0.048, iris, -0.75)
     return rune
   })
-  return (position: Vector) => {
-    anchors.forEach(anchor => {
+  return (position: Vector, selected?: Vector) => {
+    anchors.forEach((anchor, i) => {
+      anchor.scale.setScalar(arena.anchors[i] === selected ? 1.42 : 1)
       anchor.visible = anchor.position.distanceToSquared(position) > 3
     })
   }
@@ -168,7 +169,7 @@ function escapeMagic(scene: THREE.Scene) {
   const danger = ring(scene, slam.radius, 0.1, 0xff4b37, 0)
   return (enemy: Enemy, duelist: Combat['duelist']) => {
     danger.visible = enemy.counterIn > 0 || !!duelist?.armed
-    const path = duelist?.rush ?? enemy.escape ?? enemy.path
+    const path = duelist?.rush?.path ?? enemy.escape ?? enemy.path
     danger.position.copy(duelist ? path.at(-1) ?? enemy.position : enemy.position)
     danger.position.y += 0.05
     marker.visible = enemy.role === 'Runner' && !!path.length
@@ -277,7 +278,9 @@ function ruptureMagic(scene: THREE.Scene, hostile = false) {
 }
 
 const projectileColors = {
-  bolt: [aqua, iris],
+  bolt: [0xb7faff, 0x7d80ff],
+  ember: [0xffaf29, 0xff4b0d],
+  hostileEmber: [0xff3414, 0xffbf25],
   enemy: [0xff3814, 0xffad27],
   hostileFire: [0xff2914, 0xff7740],
   fireball: [0xff860c, 0xffe953],
@@ -405,7 +408,7 @@ export function spellEffects(scene: THREE.Scene, camera: THREE.Camera) {
   const drawFire = fireMagic(scene)
   const drawSlam = slamMagic(scene)
   const drawClash = clashMagic(scene)
-  const orbs: Record<Projectile['kind'], ReturnType<typeof createOrb>[]> = { bolt: [], enemy: [], fireball: [], hostileFire: [] }
+  const orbs: Record<Projectile['kind'], ReturnType<typeof createOrb>[]> = { bolt: [], enemy: [], ember: [], hostileEmber: [], fireball: [], hostileFire: [] }
   const burst = new THREE.Group()
   scene.add(burst)
   const glow = light(burst, halo, aqua, 2.4)
@@ -418,7 +421,7 @@ export function spellEffects(scene: THREE.Scene, camera: THREE.Camera) {
     drawFire(combat)
     drawSlam(combat.shockwave)
     drawClash(combat.clash)
-    for (const kind of ['bolt', 'enemy', 'fireball', 'hostileFire'] as const) {
+    for (const kind of ['bolt', 'enemy', 'ember', 'hostileEmber', 'fireball', 'hostileFire'] as const) {
       const pool = orbs[kind]
       let index = 0
       for (const shot of combat.bolts) {

@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest'
 import { starts } from './arena'
-import { createCombat, dummy, queueBolt, updateCombat, windupTicks, type Mode } from './combat'
+import { createCombat, dummy, queuePrimary, updateCombat, windupTicks, type Mode } from './combat'
 import { createPlayer, rechargeTicks, rollTicks, simulate, step, targetBurst } from './movement'
 
 const idle = { x: 0, y: 0, z: 0 }
 const right = { x: 1, y: 0, z: 0 }
 
 function practice(mode: Mode = 'Attacking') {
-  const combat = createCombat(mode)
+  const combat = createCombat(mode, undefined, 'Stormcaller')
   const player = createPlayer(starts[0])
   function advance(ticks: number) {
     for (let i = 0; i < ticks; i++) {
@@ -93,7 +93,7 @@ it('lets the player chase and hit the dummy on its new platform', () => {
   const direction = { x: 0, y: 4 / Math.hypot(4, 17), z: -17 / Math.hypot(4, 17) }
   const target = targetBurst(player.position, eye, direction, opponent)
   expect(target?.kind).toBe('opponent')
-  queueBolt(combat)
+  queuePrimary(combat)
   simulate(player, idle, target?.path)
   expect(updateCombat(combat, player, { eye, direction, yaw: 0 })).toBe(true)
   advance(65)
@@ -107,7 +107,7 @@ it('rolls 3.5 m in the initial direction, preserving aim and both charges', () =
   const { combat, player } = practice()
   const start = player.position.x
   simulate(player, idle, undefined, right)
-  queueBolt(combat)
+  queuePrimary(combat)
   expect(updateCombat(combat, player, { eye: { x: 3, y: 2, z: 18 }, direction: right, yaw: -Math.PI / 2 })).toBe(true)
   for (let i = 1; i < rollTicks; i++) simulate(player, { ...right, x: -1 })
   expect(player.position.x - start).toBeCloseTo(3.5)

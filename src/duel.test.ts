@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import { arenas, duel, hunt, type Vector } from './arena'
-import { bolt, createCombat, maxHealth, queueRupture, queueSlam, rupture, slam, targetRupture, updateCombat } from './combat'
+import { bolt, createCombat, maxHealth, queueRune, queueRupture, queueSlam, rupture, slam, targetRupture, updateCombat } from './combat'
+import { repulsion, runePlan } from './runes'
+import type { Mage } from './spells'
 import { createPlayer, rechargeTicks, settings, simulate, step, targetBurst } from './movement'
 
 const idle = { x: 0, y: 0, z: 0 }
@@ -8,8 +10,8 @@ const right = { x: 1, y: 0, z: 0 }
 const down = { x: 0, y: -1, z: 0 }
 const ticks = (seconds: number) => Math.round(seconds / step)
 
-function match() {
-  const combat = createCombat('Attacking', duel)
+function match(opponent: Mage = 'Battlemage', mage: Mage = 'Battlemage') {
+  const combat = createCombat('Attacking', duel, mage, opponent)
   const player = createPlayer(duel.start, duel)
   const rival = combat.opponent
   function advance(count: number, walk = idle, roll?: Vector) {
@@ -28,7 +30,7 @@ function match() {
 }
 
 function rush() {
-  const game = match()
+  const game = match('Stormcaller')
   const { player, rival, combat } = game
   const eye = { ...player.position, y: 1.45 }
   const lock = targetBurst(player.position, eye, { ...idle, z: -1 }, rival.position, duel)!
@@ -58,7 +60,7 @@ it('keeps the inner 40 m clear and allows a visible gallery lock beyond 80 m', (
     const z = Math.max(0, min.z, -max.z)
     expect(Math.hypot(x, z)).toBeGreaterThanOrEqual(20)
   }
-  const player = createPlayer({ x: 0, y: 8, z: 43 }, duel)
+  const player = createPlayer({ x: 4, y: 8, z: 43 }, duel)
   const eye = { ...player.position, y: 9.45 }
   const distance = Math.hypot(83, 1.45)
   const direction = { x: 0, y: -1.45 / distance, z: -83 / distance }
@@ -82,7 +84,7 @@ it('reads an incoming rush, rolls away and uses a real Bolt on the predicted lan
   expect(rival.rollCooldown).toBeGreaterThan(0)
   expect(combat.shockwave?.point).toEqual(landing)
   expect(combat.hits).toBe(0)
-  advance(ticks(0.4))
+  for (let i = 0; i < ticks(0.6) && !combat.hazard?.triggeredBy; i++) advance(1)
   expect(combat.hazard?.triggeredBy).toBe('rival')
   expect(rival.shotsFired).toBe(1)
   advance(rupture.fuse)
@@ -101,7 +103,7 @@ it('leaves time to roll through the rival’s detonation', () => {
 })
 
 it('lets the rival turn the player’s own circle against them', () => {
-  const { combat, player, advance } = match()
+  const { combat, player, advance } = match('Stormcaller', 'Stormcaller')
   advance(ticks(0.4))
   queueRupture(combat, targetRupture({ ...player.position, y: 1 }, down, duel))
   advance(ticks(1.6))
@@ -110,7 +112,7 @@ it('lets the rival turn the player’s own circle against them', () => {
 })
 
 it('telegraphs a Bolt and commits its aim so a late sidestep works', () => {
-  const { combat, rival, advance } = match()
+  const { combat, rival, advance } = match('Stormcaller', 'Stormcaller')
   for (let i = 0; i < ticks(2) && !rival.lockedAim; i++) advance(1)
   expect(rival.lockedAim).toBeDefined()
   expect(rival.attackIn * step).toBeGreaterThanOrEqual(0.2)
@@ -126,8 +128,8 @@ it('telegraphs a Bolt and commits its aim so a late sidestep works', () => {
 })
 
 it('punishes sustained strafing but misses and slows down after a reversal', () => {
-  const steady = match()
-  const dodge = match()
+  const steady = match('Stormcaller', 'Stormcaller')
+  const dodge = match('Stormcaller', 'Stormcaller')
   const left = { ...idle, x: -1 }
   for (const game of [steady, dodge]) {
     game.advance(ticks(0.9), right)
@@ -193,7 +195,7 @@ it('resolves a lethal Bolt and a simultaneous eruption as a draw', () => {
 })
 
 it('can be launched by its own Rupture without granting the player a hit', () => {
-  const { combat, rival, advance } = match()
+  const { combat, rival, advance } = match('Stormcaller')
   const target = targetRupture({ ...rival.position, y: 1 }, down, duel)!
   combat.hazard = { target, age: rupture.delay - 1, eruptsAt: rupture.delay }
   advance(1)
@@ -202,14 +204,16 @@ it('can be launched by its own Rupture without granting the player a hit', () =>
   expect(combat.hits).toBe(0)
 })
 
-it('times an offensive burst to hit an idle player as they land after Rupture', () => {
+it('rushes and Slams an idle target after Repulsion without ranged attacks', () => {
   const { combat, player, rival, advance } = match()
   let marks = 0
   let rushed = false
   let slammed = false
   for (let i = 0; i < ticks(18) && !combat.result; i++) {
     advance(1)
-    if (combat.hazard?.age === 0) marks++
+    if (combat.rivalRune?.age === 0) marks++
+    expect(combat.hazard).toBeUndefined()
+    expect(combat.bolts).toHaveLength(0)
     if (rival.path.length && combat.duelist?.armed) {
       expect(Math.hypot(rival.velocity.x, rival.velocity.y, rival.velocity.z)).toBeCloseTo(settings.burst)
       expect(rival.charges).toBeLessThan(2)
@@ -238,6 +242,31 @@ it('commits to a rush destination and misses when the player dodges', () => {
   expect(rival.recharge).toBeLessThan(rechargeTicks)
 })
 
+it('keeps the rival vault centred on the telegraphed approach after a sidestep', () => {
+  const { player, rival, combat, advance } = match()
+  for (let i = 0; i < ticks(6) && !combat.duelist?.rush; i++) advance(1)
+  const lock = { ...player.position }
+  expect(rival.counterIn).toBeGreaterThan(0)
+  advance(rival.counterIn, right)
+  expect(player.position.x).toBeGreaterThan(lock.x)
+  expect(rival.approach).toEqual(lock)
+})
+
+it('lets Repulsion break an enemy orbit without dealing damage', () => {
+  const { player, rival, combat, advance } = match('Stormcaller')
+  const anchor = duel.anchors.find(point => !point.x && !point.z)!
+  rival.position = { x: 8, y: 4, z: 0 }
+  simulate(rival, idle, { kind: 'orbit', anchor, sign: 1 })
+  expect(queueRune(combat, runePlan('Battlemage', player, anchor))).toBe(true)
+  advance(repulsion.windup)
+  expect(rival.orbit).toBeDefined()
+  advance(1)
+  expect(rival.orbit).toBeUndefined()
+  expect(rival.pushRemaining).toBeGreaterThan(0)
+  expect(rival.health).toBe(maxHealth)
+  expect(rival.charges).toBe(1)
+})
+
 it('lets a well-timed Slam stop the rival during the final metres of a rush', () => {
   const { combat, player, rival, advance } = match()
   for (let i = 0; i < ticks(6); i++) {
@@ -256,7 +285,7 @@ it('lets a well-timed Slam stop the rival during the final metres of a rush', ()
 })
 
 it('leads a moving player with a fixed mark that can be dodged by stopping', () => {
-  const { combat, player, advance } = match()
+  const { combat, player, advance } = match('Stormcaller')
   advance(ticks(1.1))
   for (let i = 0; i < ticks(0.5) && !combat.hazard; i++) advance(1, right)
   const x = combat.hazard!.target.point.x
@@ -267,7 +296,7 @@ it('leads a moving player with a fixed mark that can be dodged by stopping', () 
 })
 
 it('loses sight behind cover and spends one charge to find a firing angle', () => {
-  const { combat, player, rival, advance } = match()
+  const { combat, player, rival, advance } = match('Stormcaller')
   rival.position = { x: 19, y: 0, z: 10 }
   player.position = { x: 19, y: 0, z: 24 }
   combat.duelist!.lastSeen = { x: 19, y: 0, z: 23 }
@@ -276,7 +305,7 @@ it('loses sight behind cover and spends one charge to find a firing angle', () =
   expect(combat.hazard).toBeUndefined()
   expect(rival.shotsFired).toBe(0)
   expect(rival.lockedAim).toBeUndefined()
-  advance(ticks(2))
+  for (let i = 0; i < ticks(3) && !rival.shotsFired; i++) advance(1)
   expect(rival.charges).toBe(1)
   expect(rival.shotsFired).toBeGreaterThan(0)
 })
@@ -319,4 +348,51 @@ it('can interrupt a close Slam before it lands', () => {
   advance(slam.duration)
   expect(combat.counter).toBeUndefined()
   expect(rival.health).toBe(maxHealth - slam.damage)
+})
+
+const roster: Mage[] = ['Battlemage', 'Pyromancer', 'Stormcaller']
+
+for (const mage of roster) {
+  it.each(roster)(`plays a complete ${mage} duel against a %s using its own four abilities`, opponent => {
+    const { combat, rival, advance } = match(opponent, mage)
+    expect(combat.mage).toBe(mage)
+    expect(rival.role).toBe(opponent)
+    const actions = new Set<string>()
+    for (let i = 0; i < ticks(20) && !combat.result; i++) {
+      advance(1)
+      if (rival.path.length) actions.add('Propulsion')
+      if (rival.orbit) actions.add('Orbit')
+      if (rival.backdraft) actions.add('Backdraft')
+      if (combat.rivalRune) actions.add(combat.rivalRune.mage)
+      if (combat.rivalSweep) actions.add('strike')
+      if (combat.counter) actions.add('slam')
+      if (combat.hazard) actions.add('storm')
+      for (const shot of combat.bolts) actions.add(shot.kind)
+    }
+    const expected = {
+      Battlemage: ['Propulsion', 'strike', 'slam'],
+      Pyromancer: ['Backdraft', 'hostileFire', 'hostileEmber'],
+      Stormcaller: ['Orbit', 'enemy', 'storm'],
+    }
+    expect(actions).toEqual(new Set([opponent, ...expected[opponent]]))
+    expect(combat.result).toBe('Defeated')
+  })
+}
+
+it.each(roster)('lets a %s find an opponent high on a wall gallery', opponent => {
+  const { player, combat, advance } = match(opponent)
+  player.position = { x: 0, y: 8, z: -40 }
+  advance(ticks(15))
+  expect(combat.playerHealth).toBeLessThan(maxHealth)
+})
+
+it.each(roster)('lets a %s search around cover after losing sight of the player', opponent => {
+  const { player, combat, advance } = match(opponent)
+  advance(1)
+  player.position = { x: -22, y: 0, z: -17 }
+  advance(ticks(1))
+  expect(combat.duelist?.lastSeen).toEqual({ x: 0, y: 0, z: 12 })
+  expect(combat.playerHealth).toBe(maxHealth)
+  advance(ticks(29))
+  expect(combat.playerHealth).toBeLessThan(maxHealth)
 })

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { gauntlet, hunt, practice, type Arena, type Vector } from './arena'
-import { activeEnemies, createCombat, queueBolt, queueRupture, queueSlam, rupture, slam, targetRupture, updateCombat } from './combat'
+import { activeEnemies, createCombat, queuePrimary, queueRupture, queueSlam, rupture, slam, targetRupture, updateCombat } from './combat'
 import { createPlayer, hoverTicks, simulate, step, targetBurst } from './movement'
 import { counterTicks, disableTicks, escapeCueTicks, windupTicks } from './opponents'
 
@@ -8,7 +8,7 @@ const idle = { x: 0, y: 0, z: 0 }
 
 function session(arena: Arena) {
   const player = createPlayer(arena.start, arena)
-  const combat = createCombat('Attacking', arena)
+  const combat = createCombat('Attacking', arena, 'Stormcaller')
   function advance(ticks: number, walk = idle) {
     for (let i = 0; i < ticks && !combat.result; i++) {
       simulate(player, walk)
@@ -46,13 +46,13 @@ it('locks on to a suspended rune, casts, then drops after 750 ms', () => {
   expect(player.position).toEqual(anchor)
   expect(player.hover * step).toBe(0.75)
   expect(player.grounded).toBe(false)
-  queueBolt(combat)
+  queuePrimary(combat)
   expect(updateCombat(combat, player, { eye, direction, yaw: 0 })).toBe(true)
   advance(hoverTicks - 1)
   expect(player.hover).toBe(1)
   advance(2)
   expect(player.position.y).toBeLessThan(anchor.y)
-  queueBolt(combat)
+  queuePrimary(combat)
   expect(updateCombat(combat, player, { eye, direction, yaw: 0 })).toBe(true)
 })
 

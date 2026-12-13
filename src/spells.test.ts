@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { type Vector } from './arena'
 import {
-  bolt, createCombat, dummy, fireball, maxHealth, queueBolt, queueFireball, queueRupture,
+  bolt, createCombat, dummy, fireball, maxHealth, queuePrimary, queueFireball, queueRupture,
   queueSlam, rupture, slam, targetRupture, updateCombat, type Mode,
 } from './combat'
 import { createPlayer, simulate, step } from './movement'
@@ -11,7 +11,7 @@ const down = { x: 0, y: -1, z: 0 }
 const forward = { x: 0, y: 0, z: -1 }
 
 function practice(start = { x: dummy.x, y: 0, z: 2 }, mode: Mode = 'Passive') {
-  const combat = createCombat(mode)
+  const combat = createCombat(mode, undefined, 'Stormcaller')
   const player = createPlayer(start)
   const aim = { eye: { x: start.x, y: 1.3, z: start.z + 4 }, direction: forward, yaw: 0 }
   function advance(ticks: number) {
@@ -67,7 +67,7 @@ it('can cast through a real knock-up and arm a single Slam on the way down', () 
   mark(player.position)
   advance(rupture.delay)
   expect(player.velocity.y).toBeGreaterThan(0)
-  queueBolt(combat)
+  queuePrimary(combat)
   advance(1)
   expect(combat.bolts).toHaveLength(1)
   advance(62)
@@ -130,7 +130,7 @@ it('erupts once after two seconds and allows a bolt follow-up on the airborne du
   expect(combat.opponent.grounded).toBe(false)
   advance(24)
   aim.eye.y = combat.opponent.position.y + 2
-  queueBolt(combat)
+  queuePrimary(combat)
   advance(39)
   expect(combat.opponent.position.y).toBeCloseTo(3.5, 1)
   expect(combat.hits).toBe(2)
@@ -224,7 +224,7 @@ it('casts a bolt during the Fireball windup and releases both in flight', () => 
   simulate(player, idle, [end])
   queueFireball(combat)
   advance(8)
-  queueBolt(combat)
+  queuePrimary(combat)
   advance(fireball.windup + 1 - 8)
   expect(combat.bolts.map(shot => shot.kind)).toEqual(['bolt', 'fireball'])
   expect(combat.bolts[1].position.z).toBeCloseTo(player.position.z - 0.18)

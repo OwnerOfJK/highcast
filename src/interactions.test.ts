@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { gauntlet, hunt, practice, type Vector } from './arena'
-import { aimDetonation, createCombat, dummy, queueBolt, queueSlam, rupture, slam, updateCombat, type Projectile } from './combat'
+import { aimDetonation, createCombat, dummy, queuePrimary, queueSlam, rupture, slam, updateCombat, type Projectile } from './combat'
 import { createMark, targetRupture } from './spells'
 import { createPlayer, simulate, step } from './movement'
 import { counterTicks, windupTicks } from './opponents'
@@ -13,7 +13,7 @@ function shot(kind: Projectile['kind'], z: number, speed: number, x = 5, y = 1):
 }
 
 function fight(position: Vector = spawn, arena = practice) {
-  const combat = createCombat('Attacking', arena)
+  const combat = createCombat('Attacking', arena, 'Stormcaller')
   const player = createPlayer(position, arena)
   function advance(ticks = 1) {
     for (let i = 0; i < ticks; i++) {
@@ -192,7 +192,7 @@ it('can intercept a real return shot by casting back at the dummy', () => {
   const { player, combat, advance } = fight({ x: dummy.x, y: 0, z: 10 })
   advance(combat.opponent.attackIn)
   expect(combat.bolts[0].kind).toBe('enemy')
-  queueBolt(combat)
+  queuePrimary(combat)
   updateCombat(combat, player, { eye: { x: dummy.x, y: 1.15, z: 15 }, direction: { ...idle, z: -1 }, yaw: 0 })
   advance(50)
   expect(combat.clash?.kind).toBe('Clash')

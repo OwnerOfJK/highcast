@@ -78,7 +78,7 @@ aside b, #hits, #warning {
 #rivalCharges { display: flex; justify-content: center; gap: 6px; margin: 8px 0 2px; }
 #rivalCharges span { width: 8px; height: 8px; color: #ff9783; }
 #shortcuts { right: 3vw; font-size: 12px; }
-#shortcuts span, #bolt b { color: var(--gold); }
+#shortcuts span, #primary b { color: var(--gold); }
 #vignette { inset: 0; background: radial-gradient(transparent 35%, #f02b2180); opacity: 0; }
 #warning, #defeat, #round, #hover, #bearing, #feedback { left: 50%; translate: -50% -50%; text-align: center; }
 #feedback {
@@ -142,7 +142,11 @@ body:has(#defeat:not([hidden])) :is(#crosshair, aside, #round) { visibility: hid
   top: 50%;
   left: 50%;
   translate: -50% -50%;
-  width: min(720px, 85vw);
+  width: min(790px, 91vw);
+  max-height: 92vh;
+  overflow: auto;
+  pointer-events: auto;
+  box-sizing: border-box;
   background: linear-gradient(140deg, #201e3af5, #101124ed);
   border: 1px solid #e6c5916b;
   box-shadow: 0 12px 64px #0f112a66;
@@ -151,7 +155,61 @@ body:has(#defeat:not([hidden])) :is(#crosshair, aside, #round) { visibility: hid
   padding: 22px;
 }
 #prompt small { color: var(--gold); text-transform: uppercase; }
-#prompt div + div { margin-top: 13px; }
+aside strong { font-weight: 500; }
+#prompt > small { display: flex; align-items: center; gap: 16px; font: 20px Georgia, serif; letter-spacing: 0.21em; }
+#prompt > small::before, #prompt > small::after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(90deg, transparent, #e6c59166);
+}
+#prompt > small::after { scale: -1 1; }
+#roster { display: grid; gap: 6px; margin: 18px 0; }
+#roster > div {
+  display: grid;
+  grid-template-columns: 90px repeat(3, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+#roster small { text-align: left; letter-spacing: 0.13em; margin: 0; color: var(--magic); }
+#rivalPick small { color: #ffab96; }
+#roster label {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  color: #c1c2db;
+  padding: 8px 0;
+  background: #07092047;
+  border: 1px solid #989acc38;
+  cursor: pointer;
+  font: 17px Georgia, serif;
+  position: relative;
+}
+#roster input { position: absolute; opacity: 0; }
+#roster svg { color: var(--tint); opacity: 0.62; }
+#roster label:has(input:checked) {
+  color: var(--tint);
+  background: linear-gradient(110deg, color-mix(in srgb, currentColor 14%, transparent), transparent);
+  border-color: currentColor;
+}
+#roster label:has(input:checked)::after {
+  content: '';
+  background: currentColor;
+  position: absolute;
+  right: 12px;
+  width: 6px;
+  height: 6px;
+  rotate: 45deg;
+}
+#roster label:has(input:checked) svg { opacity: 1; }
+#roster label:hover, #roster label:focus-within { border-color: var(--tint); color: var(--tint); }
+#loadout { display: grid; grid-template-columns: repeat(4, 1fr); padding: 13px 0; border-block: 1px solid #989acc33; }
+#loadout div { font-size: 13px; font-weight: 600; }
+#loadout kbd { color: var(--magic); }
+#loadout span { display: block; color: #bcbfd8; margin-top: 6px; font: 12px system-ui; }
+.controls { color: #d3d5ed; font-size: 12px; }
+
 nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 18px 0 12px; }
 nav label {
   cursor: pointer;
@@ -167,8 +225,8 @@ nav label:has(input:checked) { border-color: var(--gold); background: #ffcd7414;
 nav label:hover, nav label:focus-within { background: #b6b9ff16; }
 nav input { position: absolute; opacity: 0; pointer-events: none; }
 nav span, #prompt p { color: #cacbe3; font: 12px system-ui; }
-#prompt p { margin: 12px 0 18px; }
-body:has(#prompt:not([hidden])) :is(#crosshair, aside, #shortcuts, #round) { visibility: hidden; }
+#prompt p { margin: 14px 0 17px; color: #f0e2d3; }
+body:has(#prompt:not([hidden])) :is(header, #crosshair, aside, #shortcuts, #round, output) { visibility: hidden; }
 button {
   background: #171931eb;
   border: 1px solid var(--gold);
@@ -198,9 +256,18 @@ output { top: 18vh; left: 3vw; font: 13px/1.6 monospace; white-space: pre; }
   header { font-size: 18px; }
   nav { grid-template-columns: repeat(2, 1fr); }
   nav label { gap: 4px; padding: 8px 0; }
+  #roster > div { grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
+  #roster small { grid-column: span 3; }
+  #roster label { font-size: 13px; gap: 4px; }
+  #roster label::after { display: none; }
+  #roster svg { width: 16px; }
+  #loadout { grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .controls { line-height: 2.2; }
 }
 
 #crosshair.assisted { color: var(--aqua); }
+#crosshair.targeting { color: var(--magic); }
+#crosshair.targeting + #spellCue { color: var(--magic); }
 #crosshair.opponent { color: var(--gold); }
 #crosshair.anchor { color: #dbb2ff; }
 #crosshair.detonate { color: #ffe49f; }
@@ -228,7 +295,7 @@ output { top: 18vh; left: 3vw; font: 13px/1.6 monospace; white-space: pre; }
   background: #e2baff;
   clip-path: polygon(0 0, 50% 40%, 100% 0, 50% 100%);
 }
-#crosshair.assisted, #crosshair.opponent, #crosshair.anchor, #crosshair.detonate {
+#crosshair.assisted, #crosshair.opponent, #crosshair.anchor, #crosshair.detonate, #crosshair.targeting {
   border-color: currentColor;
   background: radial-gradient(currentColor 3px, transparent 3.5px);
   outline: 2px solid currentColor;
@@ -236,6 +303,14 @@ output { top: 18vh; left: 3vw; font: 13px/1.6 monospace; white-space: pre; }
   box-shadow: 0 0 10px currentColor;
 }
 
+@media (max-height: 630px) {
+  #prompt { padding: 14px 20px; }
+  nav { margin: 10px 0; }
+  nav label { padding: 8px 0; }
+  #roster { margin: 13px 0; }
+  #prompt p { margin: 12px 0; }
+  #loadout { padding: 10px 0; }
+}
 @media (max-height: 520px) {
   header { top: 1vh; font-size: 16px; }
   header svg { width: 30px; }

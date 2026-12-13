@@ -2,7 +2,7 @@ import { duel, gauntlet, hunt, type Arena, type Vector } from './arena'
 import { firstHit } from './collision'
 import type { Combat } from './combat'
 import { advanceDash, createPlayer, landingPath, movePushed, step, type Player } from './movement'
-import { bolt, createMark, slam } from './spells'
+import { createMark, kits, slam, type Mage } from './spells'
 
 export const dummy = { x: 5.2, y: 0, z: -6.5 }
 export const maxHealth = 100
@@ -23,7 +23,7 @@ const exits = [
   { x: 14, y: 0, z: 0 }, { x: -14, y: 0, z: 0 }, { x: 0, y: 0, z: 0 },
 ]
 
-type Role = 'Dummy' | 'Arcane' | 'Pyromancer' | 'Earth' | 'Runner' | 'Battlemage'
+type Role = 'Dummy' | 'Arcane' | 'Earth' | 'Runner' | Mage
 
 function wizard(arena: Arena, role: Role, spawn: Vector, firstCast: number) {
   return {
@@ -46,14 +46,14 @@ function wizard(arena: Arena, role: Role, spawn: Vector, firstCast: number) {
 
 export type Enemy = ReturnType<typeof wizard>
 
-export function opponents(arena: Arena) {
+export function opponents(arena: Arena, rival: Mage) {
   if (arena === gauntlet) return [
     wizard(arena, 'Arcane', { x: 0, y: 0, z: -8 }, 1.6),
     wizard(arena, 'Pyromancer', { x: -14, y: 5, z: -5 }, 2.4),
     wizard(arena, 'Earth', { x: 14, y: 9, z: -4 }, 3.2),
   ]
   if (arena === hunt) return [wizard(arena, 'Runner', exits[0], 1.8)]
-  if (arena === duel) return [wizard(arena, 'Battlemage', { x: 0, y: 0, z: -12 }, 1.1)]
+  if (arena === duel) return [wizard(arena, rival, { x: 0, y: 0, z: -12 }, 1.1)]
   return [wizard(arena, 'Dummy', dummy, 2)]
 }
 
@@ -66,7 +66,6 @@ function markGround(combat: Combat, position: Vector) {
 }
 
 function nextShot(caster: Enemy) {
-  if (caster.role === 'Battlemage') return Math.round(bolt.cooldown / step)
   const seconds = caster.role === 'Pyromancer' ? 3.2 : caster.role === 'Arcane' ? 1.6 : 2
   return Math.round(seconds / step)
 }
@@ -75,7 +74,8 @@ export function interruptCast(enemy: Enemy, duelist?: Combat['duelist']) {
   let interrupted = false
   if (enemy.lockedAim) {
     enemy.lockedAim = undefined
-    enemy.attackIn = nextShot(enemy)
+    if (duelist) duelist.castingFireball = false
+    enemy.attackIn = duelist ? Math.round(kits[duelist.mage].attack.cooldown / step) : nextShot(enemy)
     interrupted = true
   }
   if (enemy.counterIn || duelist?.armed) {

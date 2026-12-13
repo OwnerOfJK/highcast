@@ -71,7 +71,11 @@ export type Arena = ReturnType<typeof room>
 
 export const practice = room({
   name: 'Free Practice', start: { ...starts[0], pitch: -0.12 },
-  width: 40, depth: 40, height: 18, walls, platforms, cover: [], anchors: [],
+  width: 40, depth: 40, height: 18, walls, platforms, cover: [],
+  anchors: [
+    { x: 5.2, y: 6, z: -13 }, { x: 4.8, y: 7, z: -1 }, { x: 4.8, y: 6, z: 10 },
+    { x: -5, y: 7, z: -5 }, { x: 14, y: 8, z: -5 }, { x: -11, y: 6, z: 10 },
+  ],
 })
 
 function ledge(x: number, y: number, z: number, width: number, depth: number, thickness = 0.95) {
@@ -137,6 +141,8 @@ export const duel = room({
     { x: 12, y: 10, z: 7 }, { x: -12, y: 10, z: -7 },
     { x: -28, y: 8, z: 0 }, { x: 28, y: 8, z: 0 },
     { x: 5, y: 6, z: 27 }, { x: -5, y: 6, z: -27 },
+    { x: 0, y: 6, z: -18 }, { x: 0, y: 6, z: 18 },
+    { x: 0, y: 8, z: 0 },
   ],
 })
 
