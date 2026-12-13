@@ -104,7 +104,7 @@ aside b, #hits, #warning {
 #prompt {
   left: 50%;
   translate: -50% 0;
-  bottom: max(14vh, 166px);
+  bottom: max(14vh, 242px);
   text-align: center;
   white-space: nowrap;
   font-size: 13px;

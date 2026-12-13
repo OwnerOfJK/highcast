@@ -19,20 +19,21 @@ Use an over-the-shoulder third-person camera. The mouse controls the camera and 
 | Space | Burst to the targeted platform or opponent |
 | Shift + movement direction | Roll on the ground |
 | Left click | Fire Arcane Bolt |
+| Hold E, then release | Preview and place Arcane Rupture |
+| Q | Cast Fireball |
+| F | Use Ground Slam or arm it during a burst |
 | M | Cycle between Attacking, Mobile and Passive practice |
 | R | Reset the current practice run |
 | 1–3 | Reset at a different starting position |
 | Esc | Pause and release the cursor to tune settings |
-| Q | Cast Fireball (planned) |
-| Hold E, then release | Preview and place Arcane Rupture (planned) |
 
 ## Movement
 
-**Propulsion** moves the wizard quickly to a visible, reachable target. Aim at the top or upper face of a platform for a mint lock. Aim at an opponent for a gold lock. Press Space to commit to the destination. A miss, a blocked route or an unsafe landing leaves the charge available.
+**Propulsion** moves the wizard quickly to a visible, reachable target. Aim at the top or upper 2 m of a platform for a mint lock. A 0.75 m margin above and beside the lip helps with quick flicks. Aim at an opponent for a gold lock. Direct hits take priority over edge assistance. Press Space to commit to the destination. A miss, a blocked route or an unsafe landing leaves the charge available.
 
-An opponent burst stops about 2.5 m short along the approach direction, level with the opponent’s footing. The destination stays fixed if the opponent moves. The camera and spell aim remain under player control throughout the burst. Propulsion travels at 45 m/s. Any visible platform with a clear route is in range. Opponent targeting is limited to 26 m.
+An opponent burst normally stops 2.5 m short along the approach direction. On a narrow platform, land closer or to one side to keep both feet on the platform, leaving at least 1.25 m of separation. A route can rise early to clear a lower pillar. The destination stays fixed if the opponent moves. The camera and spell aim remain under player control throughout the burst. Propulsion travels at 38.25 m/s. Any visible platform with a clear route is in range. Opponent targeting and the route to the landing are limited to 26 m.
 
-Start with two charges. Aim at a new target and press Space again during a burst to redirect immediately. Charges refill one at a time, every 3 seconds. Spending the second charge preserves progress on the first. The two diamonds show the available charges and their recovery.
+Aim at a new target and press Space again during a burst to redirect immediately. Playtesting starts with unlimited bursts. Turn off **Unlimited bursts** in **Tune practice** to practice with two charges. Charges refill one at a time, every 3 seconds. Spending the second charge preserves progress on the first. The two diamonds show the available charges and their recovery.
 
 **Rolling** moves 3.5 m in the chosen direction over 250 ms, with invulnerability for the first 150 ms. Rolls have a 750 ms cooldown and cost no Propulsion charges. You can aim, cast or start a burst during a roll.
 
@@ -42,14 +43,14 @@ All spells can be cast while grounded or during Propulsion. Casting and bursting
 
 | Spell | Behavior | What it rewards |
 | --- | --- | --- |
-| Arcane Bolt | Fast, low-damage projectile with a short cooldown and visible travel time. | Precise aim and sustained pressure |
-| Fireball | Brief windup, then a slower, heavy-hitting projectile with a small blast on impact. | Predicting movement and catching a landing |
-| Arcane Rupture | Hold to preview a circle on a floor or platform. Release to mark it. After about one second, the area erupts, damaging and launching anyone inside upward. | Denying space and setting up a follow-up shot |
-| Ground Slam | Slam a fist into the ground to send out a short-range shockwave. It damages nearby opponents and pushes them directly away from the caster. | Choosing an approach angle to knock someone off high ground or into a marked Rupture |
+| Arcane Bolt | Fires immediately at 28 m/s for 18 damage. Recharges in 0.45 s. | Precise aim and sustained pressure |
+| Arcane Rupture | Hold to preview a 3 m radius on the floor or a platform. Release to mark it. After 1 s the area erupts for 24 damage and launches anyone still inside 3.5 m upward, including you. Recharges in 5 s. | Denying space and setting up a follow-up shot |
+| Fireball | Aim freely during the 0.3 s windup. The projectile travels at 16 m/s, dealing 36 damage on a direct hit or 24 damage within 2.5 m of impact. Recharges in 3 s. | Predicting movement and catching a landing |
+| Ground Slam | Hit opponents within 3.5 m for 24 damage and push them up to 5 m directly away from you. Recharges in 3 s. | Choosing an approach angle to knock someone off high ground or into a marked Rupture |
 
 Neither projectile homes in. Both can be dodged or intercepted by cover. Rupture's warning circle stays visible until the eruption so an opponent has time to escape.
 
-Ground Slam is a separate action. Aim for a radius just beyond Propulsion’s 2.5 m stopping distance so a stationary opponent is in reach, but one who rolls away can escape. Start with a visible expanding ring and simple hit feedback. The dummy needs to respond to knockback so players can practice steering it with their approach.
+Each spell has its own cooldown. Ground Slam hits immediately on the ground. Press F during Propulsion to slam when you land, even if you redirect first. The shockwave respects cover and height differences. Walls stop the push, and a dummy pushed off a ledge falls to the floor.
 
 ## Arena and practice
 
@@ -57,7 +58,7 @@ Build one compact room with open lanes for aerial movement, pillars that break s
 
 **Attacking** is the default. The stationary dummy fires every 2 seconds. It locks onto your position when the warning rune appears, 600 ms before release. Move out of the line of fire, roll through the bolt or take cover. Each bolt travels at 17 m/s and deals 15 damage. You start with 100 HP. Press R to retry immediately, including after defeat.
 
-**Mobile** adds a predictable route between platforms. The dummy moves after every second shot so you can practice chasing it or aiming at its next landing. **Passive** keeps the dummy still and silent for uninterrupted movement and casting practice. Changing modes resets the run.
+**Mobile** adds a predictable route between platforms. The dummy moves after every second shot so you can practice chasing it or aiming at its next landing. In **Passive** mode the dummy moves only when a spell displaces it. Changing modes resets the run.
 
 ## Playtest order
 

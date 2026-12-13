@@ -1,9 +1,15 @@
 import GUI from 'lil-gui'
 import { starts, type Vector } from './arena'
 import { createPlayer, rechargeTicks, rollTicks, settings, simulate, step, targetBurst } from './movement'
-import { bolt, canCast, createCombat, damageFlashDuration, maxHealth, queueBolt, updateCombat, windupTicks, type Mode } from './combat'
+import {
+  bolt, canCast, createCombat, damageFlashDuration, fireball, maxHealth, queueBolt, queueFireball, queueRupture,
+  queueSlam, rupture, targetRupture, updateCombat, windupTicks, type Mode,
+} from './combat'
 import { createView } from './scene'
-import { castSound, enableSound, hurtSound, impactSound, rollSound, sound, warningSound } from './sound'
+import {
+  castSound, enableSound, eruptionSound, explosionSound, fireSound, hurtSound,
+  impactSound, markSound, rollSound, slamSound, sound, warningSound,
+} from './sound'
 import './style.css'
 
 const canvas = document.querySelector('canvas')!
@@ -13,6 +19,9 @@ const charge = document.querySelector<HTMLElement>('#charge')!
 const crosshair = document.querySelector<HTMLElement>('#crosshair')!
 const status = charge.querySelector('b')!
 const boltStatus = document.querySelector<HTMLElement>('#bolt b')!
+const ruptureStatus = document.querySelector<HTMLElement>('#rupture b')!
+const fireballStatus = document.querySelector<HTMLElement>('#fireball b')!
+const slamStatus = document.querySelector<HTMLElement>('#slam b')!
 const hits = document.querySelector<HTMLElement>('#hits')!
 const health = document.querySelector<HTMLElement>('#health b')!
 const life = document.querySelector<HTMLElement>('#health i')!
@@ -25,7 +34,7 @@ const modeLabel = document.querySelector<HTMLElement>('#shortcuts span')!
 const debug = document.querySelector('output')!
 const view = createView(canvas)
 const modes: Mode[] = ['Attacking', 'Mobile', 'Passive']
-const controls = { sensitivity: 0.002, debug: false, mode: modes[0] }
+const controls = { sensitivity: 0.002, debug: false, mode: modes[0], unlimited: true }
 
 let start = starts[0]
 let player = createPlayer(start)
@@ -44,13 +53,23 @@ let accumulator = 0
 function clearInput() {
   keys.clear()
   combat.buffered = 0
+  combat.fireballBuffer = 0
+  combat.pendingRupture = undefined
+  combat.pendingSlam = undefined
   launch = undefined
   roll = undefined
   clickAim = undefined
 }
 
+function resetCharges() {
+  player.charges = controls.unlimited ? Infinity : 2
+  player.recharge = 0
+  pips.forEach(pip => pip.hidden = controls.unlimited)
+}
+
 function reset() {
   player = createPlayer(start)
+  resetCharges()
   combat = createCombat(controls.mode)
   previous = { ...player.position }
   displayedPosition = { ...player.position }
@@ -60,9 +79,11 @@ function reset() {
   clearInput()
 }
 
+resetCharges()
 const gui = new GUI({ title: 'Tune practice' })
 const modeControl = gui.add(controls, 'mode', modes).name('Dummy').onChange(reset)
-gui.add(settings, 'burst', 20, 75, 1).name('Burst speed')
+gui.add(controls, 'unlimited').name('Unlimited bursts').onChange(resetCharges)
+gui.add(settings, 'burst', 20, 75, 0.25).name('Burst speed')
 gui.add(settings, 'opponentRange', 8, 40, 0.5).name('Opponent range')
 gui.add(settings, 'assist', 0, 3, 0.05).name('Edge assist (m)')
 gui.add(settings, 'arrivalDistance', 1.5, 4, 0.1).name('Stop distance (m)')
@@ -118,6 +139,8 @@ window.addEventListener('keydown', event => {
   }
   if (!combat.playerHealth) return
   keys.add(event.code)
+  if (event.code === 'KeyQ') queueFireball(combat)
+  if (event.code === 'KeyF') queueSlam(combat, yaw)
   if (event.code === 'ShiftLeft' || event.code === 'ShiftRight' ||
       (event.shiftKey && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(event.code))) {
     roll = walkDirection()
@@ -130,7 +153,13 @@ window.addEventListener('keydown', event => {
     }
   }
 })
-window.addEventListener('keyup', event => keys.delete(event.code))
+window.addEventListener('keyup', event => {
+  if (!keys.delete(event.code) || !playing || !combat.playerHealth) return
+  if (event.code === 'KeyE') {
+    const { eye, direction } = view.aim(displayedPosition, yaw, pitch)
+    queueRupture(combat, targetRupture(eye, direction))
+  }
+})
 
 function walkDirection() {
   const forward = Number(keys.has('KeyW')) - Number(keys.has('KeyS'))
@@ -143,7 +172,11 @@ function walkDirection() {
   }
 }
 
-function updateHud(eye: Vector, direction: Vector) {
+function cooldownLabel(ticks: number) {
+  return Math.ceil(ticks * step * 10) / 10 + ' s'
+}
+
+function updateHud(eye: Vector, direction: Vector, preview: boolean) {
   const { charges } = player
   const target = charges ? targetBurst(player.position, eye, direction, combat.opponent.position) : undefined
   crosshair.classList.toggle('assisted', target?.kind === 'platform')
@@ -152,9 +185,23 @@ function updateHud(eye: Vector, direction: Vector) {
   crosshair.classList.toggle('hit', combat.hitFlash > 0)
   const boltLabel = combat.buffered ? 'Queued' : combat.cooldown ? 'Charging' : canCast(player) ? 'Ready' : 'Airborne'
   if (boltStatus.textContent !== boltLabel) boltStatus.textContent = boltLabel
+  let ruptureLabel = canCast(player) ? 'Hold to aim' : 'Airborne'
+  if (combat.mark && combat.mark.age < rupture.delay) ruptureLabel = 'Marked'
+  else if (combat.ruptureCooldown) ruptureLabel = cooldownLabel(combat.ruptureCooldown)
+  else if (keys.has('KeyE')) ruptureLabel = preview ? 'Release' : 'Aim at ground'
+  if (ruptureStatus.textContent !== ruptureLabel) ruptureStatus.textContent = ruptureLabel
+  let fireLabel = canCast(player) ? 'Ready' : 'Airborne'
+  if (combat.fireballIn) fireLabel = 'Casting'
+  else if (combat.fireballCooldown) fireLabel = cooldownLabel(combat.fireballCooldown)
+  if (fireballStatus.textContent !== fireLabel) fireballStatus.textContent = fireLabel
+  let slamLabel = player.grounded ? 'Ready' : 'Airborne'
+  if (combat.slamCooldown) slamLabel = cooldownLabel(combat.slamCooldown)
+  else if (player.path.length) slamLabel = combat.pendingSlam ? 'Armed' : 'On landing'
+  if (slamStatus.textContent !== slamLabel) slamStatus.textContent = slamLabel
   const count = combat.hits + (combat.hits === 1 ? ' hit' : ' hits')
   if (hits.textContent !== count) hits.textContent = count
-  const label = target?.kind ?? (charges ? 'Aim to lock' : 'Recharging')
+  const lock = target?.kind ?? (charges ? 'Aim to lock' : 'Recharging')
+  const label = controls.unlimited ? '∞  ' + lock : lock
   if (status.textContent !== label) status.textContent = label
   pips.forEach((pip, index) => {
     const progress = index < charges ? 1 : index === charges ? player.recharge / rechargeTicks : 0
@@ -162,7 +209,7 @@ function updateHud(eye: Vector, direction: Vector) {
   })
   let rollLabel = player.grounded ? 'Ready' : 'Ground only'
   if (player.invulnerable) rollLabel = 'Evading'
-  else if (player.rollCooldown) rollLabel = Math.ceil(player.rollCooldown * step * 10) / 10 + ' s'
+  else if (player.rollCooldown) rollLabel = cooldownLabel(player.rollCooldown)
   if (rollStatus.textContent !== rollLabel) rollStatus.textContent = rollLabel
   if (modeLabel.textContent !== combat.mode) modeLabel.textContent = combat.mode
   const hp = combat.playerHealth + ' HP'
@@ -187,11 +234,18 @@ function frame(now: number) {
     Object.assign(previous, player.position)
     simulate(player, walk, launch, roll)
     if (player.rollRemaining === rollTicks) rollSound()
-    const aim = combat.buffered && canCast(player) ? clickAim ?? view.aim(player.position, yaw, pitch) : undefined
+    const needsAim = combat.fireballIn === 1 || (combat.buffered && canCast(player))
+    const aim = needsAim ? clickAim ?? view.aim(player.position, yaw, pitch) : undefined
     const lastImpact = combat.impact
+    const lastExplosion = combat.explosion
     const hitsBefore = combat.hits
     const healthBefore = combat.playerHealth
     if (updateCombat(combat, player, aim)) castSound()
+    if (combat.mark?.age === 0) markSound()
+    if (combat.mark?.age === rupture.delay) eruptionSound()
+    if (combat.fireballIn === fireball.windup) fireSound()
+    if (combat.explosion !== lastExplosion) explosionSound()
+    if (combat.shockwave?.age === 0) slamSound()
     if (combat.lockedAim && combat.attackIn === windupTicks) warningSound()
     if (combat.playerHealth < healthBefore) hurtSound()
     else if (combat.impact !== lastImpact) impactSound(combat.hits > hitsBefore)
@@ -209,9 +263,10 @@ function frame(now: number) {
     y: previous.y + (position.y - previous.y) * alpha,
     z: previous.z + (position.z - previous.z) * alpha,
   }
-  const { eye, direction } = view.render(displayedPosition, yaw, pitch, player, dt, combat)
+  const placing = keys.has('KeyE') && !combat.ruptureCooldown && !!combat.playerHealth
+  const { eye, direction, preview } = view.render(displayedPosition, yaw, pitch, player, dt, combat, placing)
 
-  updateHud(eye, direction)
+  updateHud(eye, direction, !!preview)
   frames++
   if (now - lastStats > 250) {
     debug.hidden = !controls.debug

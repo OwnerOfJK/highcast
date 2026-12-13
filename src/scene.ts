@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { platforms, solids, walls, type Vector } from './arena'
 import { spellEffects, staffMagic, warningRune } from './magic'
 import { rollTicks, step, type Player } from './movement'
-import { bolt, windupTicks, maxHealth, staffTip, type Combat } from './combat'
+import { bolt, fireball, slam, windupTicks, maxHealth, staffTip, targetRupture, type Combat } from './combat'
 import { expand, firstHit } from './collision'
 
 const cube = new THREE.BoxGeometry()
@@ -128,7 +128,8 @@ function buildWizard() {
   for (const x of [-0.16, 0.16]) {
     block(wizard, shadow, x, 0.18, 0, 0.2, 0.36, 0.26)
   }
-  block(wizard, robe, -0.32, 0.97, 0, 0.2, 0.56, 0.3).rotation.z = -0.16
+  const leftArm = block(wizard, robe, -0.32, 0.97, 0, 0.2, 0.56, 0.3)
+  leftArm.rotation.z = -0.16
   mesh(wizard, new THREE.CylinderGeometry(0.28, 0.47, 1, 9), robe, 0, 0.77, 0)
   mesh(wizard, new THREE.CylinderGeometry(0.47, 0.48, 0.05, 9), gold, 0, 0.3, 0)
   mesh(wizard, new THREE.IcosahedronGeometry(0.285, 1), shadow, 0, 1.45, 0)
@@ -156,12 +157,14 @@ function buildWizard() {
   mesh(tip, new THREE.OctahedronGeometry(0.13), mint, 0, 0, 0, false).scale.y = 1.5
   const charge = staffMagic(tip)
 
-  function cast(progress: number) {
+  function cast(progress: number, heat: number, strike: number) {
+    leftArm.position.y = 0.97 - 0.46 * strike
+    leftArm.position.z = -0.3 * strike
     const sweep = progress < 0.24 ? Math.sin(progress / 0.24 * Math.PI / 2) : (1 - progress) ** 2 / 0.76 ** 2
-    arm.rotation.x = sweep * 1.25
+    arm.rotation.x = sweep * 1.25 - heat * 0.42
     staff.rotation.x = -sweep * 2.45
     staff.rotation.z = -sweep * 0.35
-    charge(progress)
+    charge(progress, heat)
   }
   return { wizard, cast }
 }
@@ -201,6 +204,7 @@ function buildPracticeTarget(scene: THREE.Scene) {
 
 export function createView(canvas: HTMLCanvasElement) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
+  renderer.localClippingEnabled = true
   const camera = new THREE.PerspectiveCamera(70, 1, 0.04, 100)
   const scene = new THREE.Scene()
   scene.fog = new THREE.FogExp2(0x9588bc, 0.018)
@@ -258,7 +262,7 @@ export function createView(canvas: HTMLCanvasElement) {
   let nextSpark = 0
   let flare = 0
 
-  function render(position: Vector, yaw: number, pitch: number, player: Player, dt: number, combat: Combat) {
+  function render(position: Vector, yaw: number, pitch: number, player: Player, dt: number, combat: Combat, placing: boolean) {
     const dashing = player.path.length > 0
     flare = THREE.MathUtils.damp(flare, dashing ? 5 : 0, 22, dt)
     camera.fov = options.fov + flare
@@ -281,7 +285,8 @@ export function createView(canvas: HTMLCanvasElement) {
     pivot.position.copy(position)
     const tuck = Math.sin(Math.PI * roll)
     pivot.position.y += 0.9 + tuck * 0.08
-    wizard.scale.y = 1 - tuck * 0.32
+    const strike = combat.shockwave ? (1 - combat.shockwave.age / slam.duration) ** 2 : 0
+    wizard.scale.y = 1 - tuck * 0.32 - strike * 0.24
     wizard.position.y = -0.9 * wizard.scale.y
     axis.set(player.rollDirection.z, 0, -player.rollDirection.x)
     pivot.quaternion.setFromAxisAngle(axis, -2 * Math.PI * roll)
@@ -290,11 +295,16 @@ export function createView(canvas: HTMLCanvasElement) {
     shadow.position.set(position.x, (floor?.surface ?? 0) + 0.025, position.z)
 
     const ray = aim(position, yaw, pitch)
-    cast(Math.max(0, 1 - combat.cooldown * step / bolt.cooldown))
+    const preview = placing ? targetRupture(ray.eye, ray.direction) : undefined
+    const boltProgress = Math.max(0, 1 - combat.cooldown * step / bolt.cooldown)
+    const sinceFire = fireball.cooldown - combat.fireballCooldown - fireball.windup
+    const fireProgress = sinceFire < 0 ? 1 : sinceFire * step / 0.45
+    const heat = combat.fireballIn ? 1 - combat.fireballIn / fireball.windup : 0
+    cast(Math.min(boltProgress, fireProgress), heat, strike)
     drawCombat(combat, camera, position)
-    drawSpells(combat)
+    drawSpells(combat, preview)
     renderer.render(scene, camera)
-    return ray
+    return { ...ray, preview }
   }
 
   function aim(position: Vector, yaw: number, pitch: number) {

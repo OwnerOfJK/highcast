@@ -23,7 +23,7 @@ function targetPlatform(start: Vector, eye: Vector, direction: Vector) {
 
 describe('platform assist', () => {
   const eye = { x: 1.12, y: 2, z: 19 }
-  it.each([2.8, 3.5, 4])('clears the lip when aiming at %f m', y => {
+  it.each([2, 2.7, 3.5, 4, 4.55])('clears the lip when aiming at %f m', y => {
     const player = createPlayer(starts[0])
     const path = targetPlatform(player.position, eye, towards(eye, { x: 0, y, z: 5.5 }))
     expect(path).toBeDefined()
@@ -43,9 +43,9 @@ describe('platform assist', () => {
     ['sky', up],
     ['floor', { x: 0, y: -1, z: 0 }],
     ['wall', { x: 1, y: 0, z: 0 }],
-    ['low face', towards(eye, { x: 0, y: 2.7, z: 5.5 })],
-    ['above the lip', towards(eye, { x: 0, y: 4.1, z: 5.5 })],
-    ['beside the lip', towards(eye, { x: 2.6, y: 3.8, z: 5.5 })],
+    ['low face', towards(eye, { x: 0, y: 1.99, z: 5.5 })],
+    ['well above the lip', towards(eye, { x: 0, y: 5.1, z: 5.5 })],
+    ['wide of the lip', towards(eye, { x: 3.6, y: 3.8, z: 5.5 })],
   ] as const)('keeps position and charge when aiming at %s', (_, direction) => {
     const player = createPlayer(starts[0])
     const before = { ...player.position }
@@ -54,6 +54,20 @@ describe('platform assist', () => {
     simulate(player, idle, path)
     expect(player.position).toEqual(before)
     expect(player.charges).toBe(2)
+  })
+
+  it('catches a near miss beside the lip and still lands one metre inside', () => {
+    const origin = { x: 3.2, y: 3.5, z: 14 }
+    const path = targetPlatform(starts[0], origin, forward)
+    expect(path?.at(-1)).toEqual({ x: 1.5, y: 4, z: 4.5 })
+    expect(targetPlatform(starts[0], { ...origin, x: 3.26 }, forward)).toBeUndefined()
+  })
+
+  it('prioritizes an opponent over a nearby platform edge', () => {
+    const origin = { x: 3.1, y: 2.1, z: 14 }
+    const start = { ...origin, y: 0 }
+    const opponent = { x: 3.1, y: 0, z: -5 }
+    expect(targetBurst(start, origin, forward, opponent)?.kind).toBe('opponent')
   })
 
   it('ignores the platform under the wizard', () => {
@@ -88,7 +102,8 @@ describe('platform assist', () => {
     const path = targetPlatform(player.position, eye, forward)
     expect(path).toBeDefined()
     simulate(player, idle, path)
-    for (let i = 0; i < 100 && player.path.length; i++) simulate(player, idle)
+    expect(Math.hypot(player.velocity.x, player.velocity.y, player.velocity.z)).toBeCloseTo(38.25)
+    for (let i = 0; i < 120 && player.path.length; i++) simulate(player, idle)
     expect(player.position).toEqual({ x: -3, y: 2, z: -13 })
     expect(player.grounded).toBe(true)
   })
@@ -166,9 +181,69 @@ describe('opponent targeting', () => {
     expect(targetBurst(starts[0], origin, ledge, opponent)?.kind).toBe('platform')
   })
 
-  it('rejects a landing in the air in front of an elevated opponent', () => {
+  it('steps to the side when the opponent stands on the near lip', () => {
     const opponent = { x: 0, y: 4, z: 5 }
     const origin = { x: 0, y: 3, z: 16 }
+    const direction = towards(origin, { ...opponent, y: 5 })
+    const target = targetBurst(starts[0], origin, direction, opponent)
+    expect(target?.kind).toBe('opponent')
+    const player = createPlayer(starts[0])
+    simulate(player, idle, target?.path)
+    for (let i = 0; i < 80; i++) simulate(player, idle)
+    expect(player.grounded).toBe(true)
+    expect(player.position.y).toBe(4)
+    expect(Math.abs(player.position.x)).toBeLessThan(2.2)
+    expect(Math.abs(player.position.x)).toBeGreaterThan(1.25)
+    expect(player.position.z).toBeLessThan(5.2)
+  })
+
+  it.each([
+    [{ x: 16, y: 0, z: 1 }, { x: 9, y: 6, z: 1 }],
+    [{ x: 9, y: 0, z: -19 }, { x: 9, y: 10, z: -11 }],
+    [{ x: 8, y: 0, z: 12 }, { x: 8, y: 6, z: 3 }],
+    [{ x: 2, y: 0, z: 6.5 }, { x: 2, y: 4, z: 4.5 }],
+  ])('lands beside an elevated target from %o', (start, opponent) => {
+    const eye = { ...start, y: start.y + 2 }
+    const direction = towards(eye, { ...opponent, y: opponent.y + 2.15 })
+    const target = targetBurst(start, eye, direction, opponent)
+    expect(target?.kind).toBe('opponent')
+    const player = createPlayer(start)
+    simulate(player, idle, target?.path)
+    for (let i = 0; i < 90; i++) simulate(player, idle)
+    const distance = Math.hypot(player.position.x - opponent.x, player.position.z - opponent.z)
+    expect(distance).toBeGreaterThanOrEqual(1.25)
+    expect(distance).toBeLessThanOrEqual(2.51)
+    expect(player.position.y).toBe(opponent.y)
+    expect(player.grounded).toBe(true)
+  })
+
+  it('keeps a platform lock when the lip occludes the opponent', () => {
+    const start = { x: 16, y: 0, z: -11 }
+    const origin = { ...start, y: 2 }
+    const opponent = { x: 9, y: 10, z: -11 }
+    const direction = towards(origin, { ...opponent, y: 12 })
+    expect(targetBurst(start, origin, direction, opponent)?.kind).toBe('platform')
+  })
+
+  it('clears the middle pillar on the way from start 2 to a visible higher opponent', () => {
+    const player = createPlayer(starts[1])
+    const opponent = { x: 9, y: 6, z: 1 }
+    const origin = { x: -11, y: 3.2, z: 5 }
+    const direction = towards(origin, { ...opponent, y: 7.95 })
+    const target = targetBurst(player.position, origin, direction, opponent)
+    expect(target?.kind).toBe('opponent')
+    simulate(player, idle, target?.path)
+    for (let i = 0; i < 80; i++) {
+      if (Math.abs(player.position.x) < 2.82) expect(player.position.y).toBeGreaterThanOrEqual(4)
+      simulate(player, idle)
+    }
+    expect(player.position.y).toBe(6)
+    expect(player.grounded).toBe(true)
+  })
+
+  it('does not chase a dummy that has no surface below its feet', () => {
+    const opponent = { x: 3.5, y: 4, z: 4 }
+    const origin = { x: 3.5, y: 2, z: 10 }
     const direction = towards(origin, { ...opponent, y: 5 })
     expect(targetBurst(starts[0], origin, direction, opponent)).toBeUndefined()
   })

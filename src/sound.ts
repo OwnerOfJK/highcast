@@ -51,3 +51,30 @@ export function hurtSound() {
 export function rollSound() {
   tone(310, 110, 0, 0.25, 0.14)
 }
+
+export function markSound() {
+  tone(392, 785, 0, 0.5, 0.13)
+  tone(587, 1175, 0.06, 0.72, 0.1)
+}
+
+export function eruptionSound() {
+  tone(78, 312, 0, 0.35, 0.32)
+  tone(440, 1320, 0.03, 0.46, 0.16)
+}
+
+export function fireSound() {
+  tone(146, 586, 0, 0.3, 0.18)
+  tone(220, 880, 0, 0.3, 0.11)
+  tone(510, 93, 0.3, 0.38, 0.29)
+}
+
+export function explosionSound() {
+  tone(110, 30, 0, 0.45, 0.38)
+  tone(294, 80, 0.01, 0.24, 0.2)
+}
+
+export function slamSound() {
+  tone(165, 40, 0, 0.28, 0.5)
+  tone(82, 55, 0.025, 0.44, 0.32)
+  tone(988, 494, 0.04, 0.32, 0.11)
+}
