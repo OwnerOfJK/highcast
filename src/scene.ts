@@ -221,7 +221,7 @@ export function createView(canvas: HTMLCanvasElement) {
     }
   })
   const drawCombat = buildPracticeTarget(scene)
-  const drawSpells = spellEffects(scene)
+  const drawSpells = spellEffects(scene, camera)
   const { wizard, cast } = buildWizard()
   scene.add(wizard)
   const shadow = mesh(scene, new THREE.CircleGeometry(0.52, 32), 0x11112b, 0, 0, 0, false)

@@ -99,12 +99,14 @@ output { top: 18vh; left: 3vw; font: 13px/1.6 monospace; white-space: pre; }
   header { font-size: 18px; }
 }
 
-#crosshair.assisted {
-  border-color: var(--aqua);
-  background: radial-gradient(var(--aqua) 3px, transparent 3.5px);
-  outline: 2px solid var(--aqua);
+#crosshair.assisted { color: var(--aqua); }
+#crosshair.opponent { color: var(--gold); }
+#crosshair.assisted, #crosshair.opponent {
+  border-color: currentColor;
+  background: radial-gradient(currentColor 3px, transparent 3.5px);
+  outline: 2px solid currentColor;
   outline-offset: 3px;
-  box-shadow: 0 0 12px #58ffeb;
+  box-shadow: 0 0 10px currentColor;
 }
 
 #bolt {

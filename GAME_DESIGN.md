@@ -6,7 +6,7 @@ The first prototype is a **solo browser playground**. One player controls a bala
 
 ## What a fight should feel like
 
-Roll past an incoming bolt, aim above a pillar and burst onto it. Turn the camera in flight to line up your next shot. Once you land, mark the floor below with Arcane Rupture. If the eruption catches your opponent, aim a bolt at them as they rise. If they escape, decide whether to spend your last burst chasing them.
+Roll past an incoming bolt, aim at a pillar’s lip and burst onto it. Turn in flight and cast a bolt across the room. Once you land, mark the floor below with Arcane Rupture. If the eruption catches your opponent, aim a bolt at them as they rise. If they escape, decide whether to spend your last burst chasing them.
 
 ## Controls
 
@@ -16,7 +16,7 @@ Use an over-the-shoulder third-person camera. The mouse controls the camera and 
 | --- | --- |
 | WASD | Move on the ground |
 | Mouse | Look and aim |
-| Space | Burst immediately in the aimed direction |
+| Space | Burst to the targeted platform or opponent |
 | Shift + movement direction | Roll on the ground |
 | Left click | Fire Arcane Bolt |
 | Q | Cast Fireball |
@@ -24,17 +24,17 @@ Use an over-the-shoulder third-person camera. The mouse controls the camera and 
 
 ## Movement
 
-**Propulsion** launches the wizard quickly along the direction of aim. Empty space is a valid target. Aim upward to reach a platform, across the room to close distance or downward to land quickly. Each Space press triggers one burst when a charge is available. There is no separate jump or hold delay.
+**Propulsion** moves the wizard quickly to a visible, reachable target. Aim at the top or upper face of a platform for a mint lock. Aim at an opponent for a gold lock. Press Space to commit to the destination. A miss, a blocked route or an unsafe landing leaves the charge available.
 
-The wizard has **two charges** that recover over time. Show both charges and their recharge progress. Gravity bends the path after launch. Looking around leaves the trajectory unchanged, and there is no continuous air steering.
+An opponent burst stops about 2.5 m short along the approach direction, level with the opponent’s footing. The destination stays fixed if the opponent moves. The camera and spell aim remain under player control throughout the burst. The prototype starts at 45 m/s with a 26 m range.
 
-Build and test a single launch first. Then let the player spend the second charge in midair to redirect. Start by replacing most of the existing momentum with the new impulse. Tune how much carries over by testing sharp turns and reversals. Repeated bursts should still bring the player back to the ground eventually.
+Start with one charge restored on landing. A later playtest adds a second charge, recovery over time and the ability to redirect mid-burst with another press. Show both charges and their recharge progress.
 
 **Rolling** is a short directional dodge with a brief window of invulnerability. It lets the player evade a shot while saving burst charges for a bigger move.
 
-## Grounded spells
+## Casting
 
-All three spells require footing on the floor or a landable surface. Players can aim while airborne. **Airborne casting is planned for a later version.**
+All spells can be cast while grounded or during Propulsion. Casting and bursting can overlap without interrupting either action. Projectiles leave the staff with their own velocity and cooldowns continue normally. While falling outside a burst, players can aim and queue a cast in the last 100 ms before landing.
 
 | Spell | Behavior | What it rewards |
 | --- | --- | --- |
@@ -53,14 +53,15 @@ The training dummy stays in place and periodically fires a dodgeable projectile.
 ## Playtest order
 
 1. **Launch and land.** Start with the camera, room, collision, gravity and one burst. Can you reliably land on a chosen pillar and look around in flight without drifting off course?
-2. **Redirect and evade.** Add the second charge, recharge display, roll and incoming shots. Can you reverse course deliberately, dodge on the ground and still find a reason to land?
-3. **Fight from the ground.** Add all three spells. Can you feel the difference between a quick shot and a heavy one? Can you place Rupture on an elevated platform and follow the knock-up with a bolt?
+2. **Attack on the move.** Burst toward the dummy, fire during the approach, or cast sideways on the way to a platform. Can you keep aiming through arrival?
+3. **Redirect and evade.** Add incoming shots, health, rolling and the second charge. Can you dodge and redirect deliberately under pressure?
+4. **Combine spells.** Add Rupture, then Fireball. Can you place Rupture on an elevated platform and follow the knock-up with a bolt? Does Fireball reward predicting a landing?
 
-Tune launch speed, gravity, momentum carryover, recharge time, dodge timing, spell damage and arena distances through play. If small obstacles repeatedly waste a charge, revisit jumping.
+Tune burst speed, range, arrival distance, recharge time, dodge timing, spell damage and arena distances through play.
 
 ## Later milestones
 
-- Add airborne casting and test how it changes the value of landing and holding high ground.
+- Redesign the arena around the sightlines, escape routes and elevation changes that make solo combat interesting.
 - Play online 1v1 on separate machines. Start both players with the same wizard and abilities. Add matchmaking, shared arena spawns and a countdown.
 - Explore wizard profiles only after the shared kit feels good. A mobility specialist and a stronger grounded caster are possible variations on the balanced wizard.
 

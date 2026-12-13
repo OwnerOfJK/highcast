@@ -1,7 +1,7 @@
 import GUI from 'lil-gui'
 import { starts, type Vector } from './arena'
-import { createPlayer, settings, simulate, step, targetPlatform } from './movement'
-import { bolt, createCombat, queueBolt, updateCombat } from './combat'
+import { createPlayer, settings, simulate, step, targetBurst } from './movement'
+import { bolt, canCast, createCombat, dummy, queueBolt, updateCombat } from './combat'
 import { createView } from './scene'
 import { castSound, enableSound, impactSound, sound } from './sound'
 import './style.css'
@@ -49,6 +49,8 @@ const gui = new GUI({ title: 'Tune practice' })
 gui.add(settings, 'burst', 20, 75, 1).name('Burst speed')
 gui.add(settings, 'range', 8, 40, 0.5).name('Dash range')
 gui.add(settings, 'assist', 0, 3, 0.05).name('Edge assist (m)')
+gui.add(settings, 'arrivalDistance', 1.5, 4, 0.1).name('Stop distance (m)')
+gui.add(settings, 'tolerance', 0, 0.6, 0.05).name('Opponent margin (m)')
 gui.add(settings, 'gravity', 10, 55, 1).name('Gravity')
 gui.add(settings, 'speed', 2, 12, 0.5).name('Ground speed')
 gui.add(view.options, 'distance', 2, 5, 0.1).name('Camera distance')
@@ -74,7 +76,7 @@ canvas.onclick = () => {
 }
 document.addEventListener('mousedown', event => {
   if (!playing || event.button !== 0) return
-  if (player.grounded && !combat.cooldown) clickAim = view.aim(player.position, yaw, pitch)
+  if (canCast(player) && !combat.cooldown) clickAim = view.aim(player.position, yaw, pitch)
   queueBolt(combat)
 })
 document.addEventListener('pointerlockchange', () => {
@@ -96,7 +98,7 @@ window.addEventListener('keydown', event => {
     event.preventDefault()
     if (player.ready && !launch) {
       const { eye, direction } = view.aim(player.position, yaw, pitch)
-      launch = targetPlatform(player.position, eye, direction)
+      launch = targetBurst(player.position, eye, direction, dummy)?.path
     }
   }
   if (event.code === 'KeyR') reset()
@@ -131,7 +133,7 @@ function frame(now: number) {
   while (accumulator >= step) {
     Object.assign(previous, player.position)
     simulate(player, walk, launch)
-    const aim = combat.buffered && player.grounded ? clickAim ?? view.aim(player.position, yaw, pitch) : undefined
+    const aim = combat.buffered && canCast(player) ? clickAim ?? view.aim(player.position, yaw, pitch) : undefined
     const lastImpact = combat.impact
     const hitsBefore = combat.hits
     if (updateCombat(combat, player, aim)) castSound()
@@ -149,16 +151,17 @@ function frame(now: number) {
     z: previous.z + (position.z - previous.z) * alpha,
   }, yaw, pitch, player.path.length > 0, dt, combat)
 
-  const assisted = ready && !!targetPlatform(position, eye, direction)
-  crosshair.classList.toggle('assisted', assisted)
+  const target = ready ? targetBurst(position, eye, direction, dummy) : undefined
+  crosshair.classList.toggle('assisted', target?.kind === 'platform')
+  crosshair.classList.toggle('opponent', target?.kind === 'opponent')
 
   crosshair.classList.toggle('hit', combat.hitFlash > 0)
-  const boltLabel = combat.buffered ? 'Queued' : combat.cooldown ? 'Charging' : player.grounded ? 'Ready' : 'Airborne'
+  const boltLabel = combat.buffered ? 'Queued' : combat.cooldown ? 'Charging' : canCast(player) ? 'Ready' : 'Airborne'
   if (boltStatus.textContent !== boltLabel) boltStatus.textContent = boltLabel
   const count = combat.hits + (combat.hits === 1 ? ' hit' : ' hits')
   if (hits.textContent !== count) hits.textContent = count
   charge.classList.toggle('spent', !ready)
-  const label = assisted ? 'Locked' : ready ? 'Aim at ledge' : 'Spent'
+  const label = target?.kind ?? (ready ? 'Aim to lock' : 'Spent')
   if (status.textContent !== label) status.textContent = label
   frames++
   if (now - lastStats > 250) {
@@ -168,7 +171,7 @@ function frame(now: number) {
       (pitch * 180 / Math.PI).toFixed(1) + '° aim',
       position.y.toFixed(2) + ' m high',
       Math.hypot(velocity.x, velocity.y, velocity.z).toFixed(1) + ' m/s',
-      player.grounded ? 'Grounded' : 'Airborne',
+      player.path.length ? 'Bursting' : player.grounded ? 'Grounded' : 'Airborne',
     ].join('\n')
     frames = 0
     lastStats = now

@@ -85,7 +85,7 @@ export function staffMagic(tip: THREE.Object3D) {
   }
 }
 
-function createOrb(scene: THREE.Scene) {
+function createOrb(scene: THREE.Scene, camera: THREE.Camera) {
   const orb = new THREE.Group()
   scene.add(orb)
   const core = new THREE.Mesh(new THREE.SphereGeometry(0.19, 16, 12), new THREE.MeshBasicMaterial({ color: 0xf3ffff }))
@@ -101,6 +101,7 @@ function createOrb(scene: THREE.Scene) {
     orb.visible = !!bolt
     if (!bolt) return
     orb.position.copy(bolt.position)
+    orb.scale.setScalar(Math.min(1, orb.position.distanceTo(camera.position) / 3.5))
     orb.lookAt(orb.position.clone().add(bolt.velocity))
     const spin = bolt.age * 14
     loops[0].rotation.set(spin, 0.7, spin)
@@ -117,14 +118,14 @@ function createOrb(scene: THREE.Scene) {
   }
 }
 
-export function spellEffects(scene: THREE.Scene) {
+export function spellEffects(scene: THREE.Scene, camera: THREE.Camera) {
   const orbs: ReturnType<typeof createOrb>[] = []
   const burst = new THREE.Group()
   scene.add(burst)
   const glow = light(burst, halo, aqua, 2.4)
   const sparks = motes(burst, 24)
   return (combat: Combat) => {
-    while (orbs.length < combat.bolts.length) orbs.push(createOrb(scene))
+    while (orbs.length < combat.bolts.length) orbs.push(createOrb(scene, camera))
     orbs.forEach((draw, index) => draw(combat.bolts[index]))
     burst.visible = combat.impactTime > 0
     if (!burst.visible || !combat.impact) return

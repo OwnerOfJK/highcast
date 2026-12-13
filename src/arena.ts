@@ -8,6 +8,10 @@ export function box(x: number, bottom: number, z: number, width: number, height:
   }
 }
 
+export function opponentBounds(position: Vector) {
+  return box(position.x, position.y, position.z, 1.15, 2.2, 1.15)
+}
+
 export const platforms = [
   box(-7, 0, 5, 5, 2, 5),
   box(0, 0, 3, 5, 4, 5),
@@ -34,7 +38,7 @@ export const solids = [
 ]
 
 export const starts = [
-  { x: 0, y: 0, z: 15, yaw: 0 },
+  { x: 1.5, y: 0, z: 15, yaw: 0.12 },
   { x: -7, y: 2, z: 5, yaw: -1.29 },
   { x: 8, y: 6, z: 2, yaw: -0.08 },
 ]

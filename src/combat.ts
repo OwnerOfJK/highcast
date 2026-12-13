@@ -1,4 +1,4 @@
-import { box, solids, type Vector } from './arena'
+import { opponentBounds, solids, type Vector } from './arena'
 import { firstHit } from './collision'
 import { step, type Player } from './movement'
 
@@ -7,7 +7,7 @@ export const bolt = { speed: 28, damage: 18, cooldown: 0.45 }
 export const maxHealth = 100
 export const impactDuration = 0.32
 export const staffTip = { x: 0.51, y: 1.82, z: -0.18 }
-const target = box(dummy.x, dummy.y, dummy.z, 1.15, 2.2, 1.15)
+const target = opponentBounds(dummy)
 const surfaces = [...solids, target]
 const bufferTicks = Math.round(0.1 / step)
 
@@ -72,6 +72,10 @@ function fire(combat: Combat, position: Vector, { eye, direction, yaw }: Aim) {
   combat.bolts.push({ age: 0, position: origin, velocity: { x: x * scale, y: y * scale, z: z * scale } })
 }
 
+export function canCast(player: Player) {
+  return player.grounded || player.path.length > 0
+}
+
 export function updateCombat(combat: Combat, player: Player, aim?: Aim) {
   combat.hitFlash = Math.max(0, combat.hitFlash - step)
   combat.impactTime = Math.max(0, combat.impactTime - step)
@@ -95,7 +99,7 @@ export function updateCombat(combat: Combat, player: Player, aim?: Aim) {
 
   if (!combat.buffered) return false
   combat.buffered--
-  if (!player.grounded || combat.cooldown || !aim) return false
+  if (!canCast(player) || combat.cooldown || !aim) return false
   combat.buffered = 0
   combat.cooldown = Math.round(bolt.cooldown / step)
   fire(combat, player.position, aim)

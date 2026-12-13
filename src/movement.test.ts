@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { starts, type Vector } from './arena'
-import { createPlayer, simulate, targetPlatform } from './movement'
+import { dummy } from './combat'
+import { createPlayer, simulate, targetBurst } from './movement'
 
 const idle = { x: 0, y: 0, z: 0 }
 const forward = { x: 0, y: 0, z: -1 }
@@ -12,6 +13,12 @@ function towards(eye: Vector, target: Vector) {
   const z = target.z - eye.z
   const length = Math.hypot(x, y, z)
   return { x: x / length, y: y / length, z: z / length }
+}
+
+function targetPlatform(start: Vector, eye: Vector, direction: Vector) {
+  const target = targetBurst(start, eye, direction, dummy)
+  expect(target?.kind).not.toBe('opponent')
+  return target?.path
 }
 
 describe('platform assist', () => {
@@ -89,4 +96,80 @@ it('rejects a route when the camera sees past a corner that the wizard cannot cl
   const direction = towards(origin, target)
   expect(targetPlatform(start, origin, direction)).toBeUndefined()
   expect(targetPlatform({ ...start, x: 3.5 }, origin, direction)).toBeDefined()
+})
+
+describe('opponent targeting', () => {
+  const start = { x: 5, y: 0, z: 12 }
+  const eye = { x: 5, y: 1.4, z: 16 }
+
+  it('commits to a point on the approach line and does not retarget after arrival', () => {
+    const opponent = { ...dummy }
+    const player = createPlayer(starts[0])
+    const origin = { x: 2.5, y: 2, z: 19 }
+    const direction = towards(origin, { ...opponent, y: 1.1 })
+    const target = targetBurst(player.position, origin, direction, opponent)
+    expect(target?.kind).toBe('opponent')
+    simulate(player, idle, target?.path)
+    opponent.x += 3
+    for (let i = 0; i < 80; i++) simulate(player, idle)
+    const dx = player.position.x - dummy.x
+    const dz = player.position.z - dummy.z
+    expect(Math.hypot(dx, dz)).toBeCloseTo(2.5)
+    expect(dx / dz).toBeCloseTo((starts[0].x - dummy.x) / (starts[0].z - dummy.z))
+    expect(player.grounded).toBe(true)
+    expect(targetBurst(player.position, eye, forward, dummy)).toBeUndefined()
+  })
+
+  it('allows a small miss without locking on from outside the margin', () => {
+    const near = { ...eye, x: dummy.x - 0.7 }
+    const wide = { ...eye, x: dummy.x - 0.9 }
+    expect(targetBurst(start, near, forward, dummy)?.kind).toBe('opponent')
+    expect(targetBurst(start, wide, forward, dummy)).toBeUndefined()
+  })
+
+  it('measures range to the opponent, including the final separation', () => {
+    expect(targetBurst(start, eye, forward, { x: 5, y: 0, z: -14 })?.kind).toBe('opponent')
+    expect(targetBurst(start, eye, forward, { x: 5, y: 0, z: -14.1 })).toBeUndefined()
+  })
+
+  it('rejects a blocked approach even when the shoulder camera sees the dummy', () => {
+    const origin = { x: 1.1, y: 2, z: 19 }
+    const direction = towards(origin, { ...dummy, y: 1.1 })
+    expect(targetBurst({ x: 0, y: 0, z: 15 }, origin, direction, dummy)).toBeUndefined()
+  })
+
+  it('rejects an opponent hidden by a pillar', () => {
+    const origin = { x: 0, y: 1.4, z: 16 }
+    expect(targetBurst(start, origin, forward, { x: 0, y: 0, z: -5 })).toBeUndefined()
+  })
+
+  it('distinguishes a direct opponent lock from the platform beside them', () => {
+    const opponent = { x: 0, y: 4, z: 1.5 }
+    const origin = { x: 0, y: 3, z: 16 }
+    const direct = towards(origin, { ...opponent, y: 5.6 })
+    const ledge = towards(origin, { x: 1.2, y: 3.8, z: 5.5 })
+    const attack = targetBurst({ x: 0, y: 0, z: 13 }, origin, direct, opponent)
+    expect(attack?.kind).toBe('opponent')
+    expect(attack?.path.at(-1)).toEqual({ x: 0, y: 4, z: 4 })
+    expect(targetBurst(starts[0], origin, ledge, opponent)?.kind).toBe('platform')
+  })
+
+  it('rejects a landing in the air in front of an elevated opponent', () => {
+    const opponent = { x: 0, y: 4, z: 5 }
+    const origin = { x: 0, y: 3, z: 16 }
+    const direction = towards(origin, { ...opponent, y: 5 })
+    expect(targetBurst(starts[0], origin, direction, opponent)).toBeUndefined()
+  })
+
+  it('descends off a ledge and stops at ground level', () => {
+    const player = createPlayer({ x: 1.5, y: 4, z: 4.5 })
+    const origin = { x: 1.5, y: 8, z: 5 }
+    const direction = towards(origin, { ...dummy, y: 1.3 })
+    const target = targetBurst(player.position, origin, direction, dummy)
+    expect(target?.kind).toBe('opponent')
+    simulate(player, idle, target?.path)
+    for (let i = 0; i < 50; i++) simulate(player, idle)
+    expect(player.position.y).toBe(0)
+    expect(Math.hypot(player.position.x - dummy.x, player.position.z - dummy.z)).toBeCloseTo(2.5)
+  })
 })

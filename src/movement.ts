@@ -1,8 +1,11 @@
-import { platforms, solids, type Box, type Vector } from './arena'
+import { opponentBounds, platforms, solids, type Box, type Vector } from './arena'
 import { expand, firstHit, move } from './collision'
 
 export const step = 1 / 120
-export const settings = { speed: 7, burst: 45, range: 26, gravity: 30, assist: 1.25 }
+export const settings = {
+  speed: 7, burst: 45, range: 26, gravity: 30, assist: 1.25,
+  arrivalDistance: 2.5, tolerance: 0.25,
+}
 const radius = 0.32
 const obstacles = solids.map(box => expand(box, radius, 0, 1.8))
 
@@ -38,14 +41,7 @@ function length(v: Vector) {
   return Math.hypot(v.x, v.y, v.z)
 }
 
-function landingPath(start: Vector, platform: Box, aim: Vector) {
-  const { min, max } = platform
-  const end = {
-    x: Math.max(min.x + 1, Math.min(max.x - 1, aim.x)),
-    y: max.y,
-    z: Math.max(min.z + 1, Math.min(max.z - 1, aim.z)),
-  }
-
+function landingPath(start: Vector, end: Vector) {
   const lower = start.y < end.y ? start : end
   const higher = start.y < end.y ? end : start
   const delta = difference(lower, higher)
@@ -67,21 +63,66 @@ function landingPath(start: Vector, platform: Box, aim: Vector) {
 
 const down = { x: 0, y: -0.00001, z: 0 }
 
-export function targetPlatform(start: Vector, eye: Vector, direction: Vector) {
-  const ray = scaled(direction, settings.range + 6)
-  const hit = firstHit(eye, ray, solids, { includeEdges: true })
-  if (!hit || !platforms.includes(hit.box)) return
+function approachOpponent(start: Vector, opponent: Vector) {
+  const offset = difference(opponent, start)
+  const horizontal = Math.hypot(offset.x, offset.z)
+  if (horizontal <= settings.arrivalDistance + 1e-8 || length(offset) > settings.range) return
 
-  const { min, max } = hit.box
+  const end = along(opponent, offset, settings.arrivalDistance / horizontal)
+  end.y = opponent.y
+  const overlaps = obstacles.some(({ min, max }) =>
+    end.x > min.x && end.x < max.x &&
+    end.y > min.y && end.y < max.y &&
+    end.z > min.z && end.z < max.z)
+  if (overlaps) return
+
+  const support = firstHit(end, down, solids)?.box
+  if (!support || end.x < support.min.x + radius || end.x > support.max.x - radius ||
+      end.z < support.min.z + radius || end.z > support.max.z - radius) return
+
+  const chest = { ...end, y: end.y + 1.1 }
+  const toOpponent = { x: opponent.x - end.x, y: 0, z: opponent.z - end.z }
+  if (firstHit(chest, toOpponent, solids)) return
+  return landingPath(start, end)
+}
+
+function approachPlatform(start: Vector, { min, max }: Box, point: Vector) {
   const onPlatform = start.y >= max.y &&
     start.x >= min.x - radius && start.x <= max.x + radius &&
     start.z >= min.z - radius && start.z <= max.z + radius
-  if (onPlatform) return
+  if (onPlatform || point.y < max.y - settings.assist) return
 
-  const point = along(eye, ray, hit.time)
-  point[hit.axis] = hit.surface
-  if (point.y < max.y - settings.assist) return
-  return landingPath(start, hit.box, point)
+  return landingPath(start, {
+    x: Math.max(min.x + 1, Math.min(max.x - 1, point.x)),
+    y: max.y,
+    z: Math.max(min.z + 1, Math.min(max.z - 1, point.z)),
+  })
+}
+
+type BurstTarget = { kind: 'platform' | 'opponent'; path: Vector[] }
+
+export function targetBurst(start: Vector, eye: Vector, direction: Vector, opponent: Vector): BurstTarget | undefined {
+  const ray = scaled(direction, settings.range + 6)
+  const body = opponentBounds(opponent)
+  const hit = firstHit(eye, ray, [body, ...solids], { includeEdges: true })
+
+  if (hit && platforms.includes(hit.box)) {
+    const point = along(eye, ray, hit.time)
+    point[hit.axis] = hit.surface
+    const path = approachPlatform(start, hit.box, point)
+    if (path) return { kind: 'platform', path }
+  }
+
+  if (hit?.box !== body) {
+    const margin = expand(body, settings.tolerance, settings.tolerance, 0)
+    const near = firstHit(eye, ray, [margin])
+    if (!near || (hit && hit.time <= near.time)) return
+    const center = { ...opponent, y: opponent.y + 1.1 }
+    if (firstHit(eye, difference(eye, center), solids)) return
+  }
+
+  const path = approachOpponent(start, opponent)
+  return path && { kind: 'opponent', path }
 }
 
 function advanceDash(player: Player) {
