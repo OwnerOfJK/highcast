@@ -9,14 +9,15 @@ export function expand(box: Box, radius: number, below: number, above: number): 
   }
 }
 
-function intersect(start: Vector, delta: Vector, box: Box): Hit | undefined {
+function intersect(start: Vector, delta: Vector, box: Box, includeEdges: boolean): Hit | undefined {
   let enter = -Infinity
   let exit = Infinity
   let axis: keyof Vector = 'y'
 
   for (const key of ['x', 'y', 'z'] as const) {
     if (delta[key] === 0) {
-      if (start[key] <= box.min[key] || start[key] >= box.max[key]) return
+      if (start[key] < box.min[key] || start[key] > box.max[key]) return
+      if (!includeEdges && (start[key] === box.min[key] || start[key] === box.max[key])) return
       continue
     }
 
@@ -30,15 +31,16 @@ function intersect(start: Vector, delta: Vector, box: Box): Hit | undefined {
     exit = Math.min(exit, Math.max(a, b))
   }
 
-  if (enter < 0 || enter > 1 || enter >= exit) return
+  if (enter < 0 || enter > 1) return
+  if (includeEdges ? enter > exit + 1e-10 : enter >= exit) return
   const surface = delta[axis] > 0 ? box.min[axis] : box.max[axis]
   return { box, time: enter, axis, surface }
 }
 
-export function firstHit(start: Vector, delta: Vector, boxes: Box[]) {
+export function firstHit(start: Vector, delta: Vector, boxes: Box[], { includeEdges = false } = {}) {
   let closest: Hit | undefined
   for (const box of boxes) {
-    const hit = intersect(start, delta, box)
+    const hit = intersect(start, delta, box, includeEdges)
     if (hit && (!closest || hit.time < closest.time)) closest = hit
   }
   return closest

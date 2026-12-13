@@ -1,6 +1,6 @@
 import GUI from 'lil-gui'
 import { starts, type Vector } from './arena'
-import { createPlayer, freeDash, settings, simulate, step, targetPlatform } from './movement'
+import { createPlayer, settings, simulate, step, targetPlatform } from './movement'
 import { bolt, createCombat, queueBolt, updateCombat } from './combat'
 import { createView } from './scene'
 import { castSound, enableSound, impactSound, sound } from './sound'
@@ -96,7 +96,7 @@ window.addEventListener('keydown', event => {
     event.preventDefault()
     if (player.ready && !launch) {
       const { eye, direction } = view.aim(player.position, yaw, pitch)
-      launch = targetPlatform(player.position, eye, direction) ?? freeDash(player, direction)
+      launch = targetPlatform(player.position, eye, direction)
     }
   }
   if (event.code === 'KeyR') reset()
@@ -158,7 +158,7 @@ function frame(now: number) {
   const count = combat.hits + (combat.hits === 1 ? ' hit' : ' hits')
   if (hits.textContent !== count) hits.textContent = count
   charge.classList.toggle('spent', !ready)
-  const label = assisted ? 'Locked' : ready ? 'Ready' : 'Spent'
+  const label = assisted ? 'Locked' : ready ? 'Aim at ledge' : 'Spent'
   if (status.textContent !== label) status.textContent = label
   frames++
   if (now - lastStats > 250) {

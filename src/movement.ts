@@ -65,55 +65,23 @@ function landingPath(start: Vector, platform: Box, aim: Vector) {
   return [lip, end]
 }
 
-export function targetPlatform(start: Vector, eye: Vector, direction: Vector) {
-  if (!settings.assist) return
-  const ray = scaled(direction, settings.range + 6)
-  const visible = firstHit(eye, ray, solids)
-  let nearest = visible?.time ?? 1
-  let path: Vector[] | undefined
-  for (const platform of platforms) {
-    const { min, max } = platform
-    if (start.x >= min.x - radius && start.x <= max.x + radius &&
-        start.z >= min.z - radius && start.z <= max.z + radius && start.y >= max.y) continue
-
-    const hit = firstHit(eye, ray, [expand(platform, 0.3, settings.assist / 2, 0)])
-    if (!hit || hit.time > nearest) continue
-    const point = along(eye, ray, visible?.box === platform ? visible.time : hit.time)
-    if (point.y < max.y - settings.assist) continue
-    const candidate = landingPath(start, platform, point)
-    if (candidate) {
-      nearest = hit.time
-      path = candidate
-    }
-  }
-  return path
-}
-
-function straightDash(start: Vector, delta: Vector) {
-  const hit = firstHit(start, delta, obstacles)
-  const end = along(start, delta, hit?.time ?? 1)
-  if (hit) end[hit.axis] = hit.surface
-  return end
-}
-
 const down = { x: 0, y: -0.00001, z: 0 }
 
-export function freeDash(player: Player, direction: Vector) {
-  const start = player.position
-  const delta = scaled(direction, settings.range)
-  if (delta.y >= 0 || !player.grounded) return [straightDash(start, delta)]
+export function targetPlatform(start: Vector, eye: Vector, direction: Vector) {
+  const ray = scaled(direction, settings.range + 6)
+  const hit = firstHit(eye, ray, solids, { includeEdges: true })
+  if (!hit || !platforms.includes(hit.box)) return
 
-  const flat = { ...delta, y: 0 }
-  const support = firstHit(start, down, obstacles)
-  const beyond = along(start, flat, 1)
-  beyond.y -= 0.01
-  const edge = support && firstHit(beyond, scaled(flat, -1), [support.box])
-  if (!edge) return [straightDash(start, flat)]
+  const { min, max } = hit.box
+  const onPlatform = start.y >= max.y &&
+    start.x >= min.x - radius && start.x <= max.x + radius &&
+    start.z >= min.z - radius && start.z <= max.z + radius
+  if (onPlatform) return
 
-  const lip = along(start, flat, 1 - edge.time)
-  lip[edge.axis] = edge.surface
-  const remaining = settings.range - length(difference(start, lip))
-  return [lip, straightDash(lip, scaled(direction, remaining))]
+  const point = along(eye, ray, hit.time)
+  point[hit.axis] = hit.surface
+  if (point.y < max.y - settings.assist) return
+  return landingPath(start, hit.box, point)
 }
 
 function advanceDash(player: Player) {
