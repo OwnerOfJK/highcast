@@ -4,7 +4,6 @@ import { settings, step, type Player } from './movement'
 import { disableTicks, maxHealth, opponents, updateOpponents, type Enemy } from './opponents'
 
 export { dummy, maxHealth, windupTicks } from './opponents'
-export const roundTicks = Math.round(30 / step)
 export const bolt = { speed: 28, damage: 18, cooldown: 0.45 }
 export const rupture = { radius: 3, damage: 24, height: 3.5, delay: Math.round(1 / step), cooldown: Math.round(5 / step) }
 export const fireball = { speed: 16, damage: 36, splash: 24, radius: 2.5, windup: Math.round(0.3 / step), cooldown: Math.round(3 / step) }
@@ -29,8 +28,7 @@ export function createCombat(mode: Mode = 'Attacking', arena = practice) {
     arena,
     enemies,
     opponent: enemies[0],
-    ticksLeft: roundTicks,
-    result: '' as '' | 'Survived' | 'Captured' | 'Time expired' | 'Defeated',
+    result: '' as '' | 'Captured' | 'Defeated',
     hazard: undefined as Mark | undefined,
     counter: undefined as Wave | undefined,
     playerHealth: maxHealth,
@@ -328,10 +326,8 @@ function advanceBolts(combat: Combat, player: Player) {
 export function updateCombat(combat: Combat, player: Player, aim?: Aim) {
   if (combat.result) return false
   const fired = advanceCombat(combat, player, aim)
-  if (combat.arena !== practice) combat.ticksLeft--
   if (!combat.playerHealth) combat.result = 'Defeated'
   else if (combat.arena === hunt && combat.opponent.health === 0) combat.result = 'Captured'
-  else if (combat.ticksLeft === 0) combat.result = combat.arena === gauntlet ? 'Survived' : 'Time expired'
   return fired
 }
 

@@ -91,8 +91,6 @@ aside b, #hits, #warning {
   min-width: 13em;
   font-variant-numeric: tabular-nums;
 }
-#round time { font: 28px Georgia, serif; font-variant-numeric: tabular-nums; color: var(--gold); }
-#round.urgent time { color: #ff876f; }
 #round small { letter-spacing: 0.15em; text-transform: uppercase; }
 #warning em, #bearing { display: inline-block; font: bold 18px/1 system-ui; vertical-align: middle; }
 #warning.escape { background: #261b21ec; color: var(--gold); }
@@ -203,7 +201,6 @@ output { top: 18vh; left: 3vw; font: 13px/1.6 monospace; white-space: pre; }
   header { top: 1vh; font-size: 16px; }
   header svg { width: 30px; }
   aside { scale: 0.78; transform-origin: bottom left; }
-  #round time { font-size: 22px; }
   #prompt { padding: 12px; }
   nav { margin: 8px 0; }
 }

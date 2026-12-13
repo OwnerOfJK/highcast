@@ -36,7 +36,7 @@ An opponent burst normally stops 2.5 m short along the approach direction. On a 
 
 Aim at a new target and press Space again during a burst to redirect immediately. Playtesting starts with unlimited bursts. Turn off **Unlimited bursts** in **Tune practice** to practice with two charges. Charges refill one at a time, every 3 seconds. Spending the second charge preserves progress on the first. The two diamonds show the available charges and their recovery.
 
-In the two timed arenas, mint edges mark permanent landings. A violet lock targets a **floating rune**. On arrival you can aim, cast or redirect for 0.75 s before you fall. Ground Slam stays armed until you land.
+In the Gauntlet and the Hunt, mint edges mark permanent landings. A violet lock targets a **floating rune**. On arrival you can aim, cast or redirect for 0.75 s before you fall. Ground Slam stays armed until you land.
 
 **Rolling** moves 3.5 m in the chosen direction over 250 ms, with invulnerability for the first 150 ms. Rolls have a 750 ms cooldown and cost no Propulsion charges. You can aim, cast or start a burst during a roll.
 
@@ -57,11 +57,11 @@ Each spell has its own cooldown. Ground Slam hits immediately on the ground. Pre
 
 ## Solo arenas
 
-Select an arena before entering or switch with 1–3 at any time. Esc pauses the clock. R restarts immediately. Each run begins with 100 HP.
+Select an arena before entering or switch with 1–3 at any time. Esc pauses combat. R restarts immediately. Each run begins with 100 HP and has no time limit.
 
 ### 1 · Free Practice
 
-The original training court has no time limit. Press T to cycle between the floor and two elevated starts.
+In the original training court, press T to cycle between the floor and two elevated starts.
 
 **Attacking** is the default. The stationary dummy fires every 2 seconds. It locks onto your position when the warning rune appears, 600 ms before release. Move out of the line of fire, roll through the bolt or take cover. Each bolt travels at 17 m/s and deals 15 damage. You start with 100 HP. Press R to retry immediately, including after defeat.
 
@@ -69,13 +69,13 @@ The original training court has no time limit. Press T to cycle between the floo
 
 ### 2 · The Gauntlet
 
-Stay alive for 30 seconds in a cathedral. The nave leaves you exposed. Six pillars break sightlines, wall balconies flank the aisle and suspended chandeliers give you a way across it. Three stationary wizards attack from different heights. The ground wizard locks a bolt onto your position. The left balcony wizard leads your movement with splash damage. The right balcony wizard can mark the ground beneath you even behind cover. Watch the red circle and move before it erupts.
+Survive as long as you can in the cathedral. The nave leaves you exposed. Six pillars break sightlines, wall balconies flank the aisle and suspended chandeliers give you a way across it. Three stationary wizards attack from different heights. The ground wizard locks a bolt onto your position. The left balcony wizard leads your movement with splash damage. The right balcony wizard can mark the ground beneath you even behind cover. Watch the red circle and move before it erupts.
 
 Dealing 100 damage to a wizard silences it for four seconds. The wizards hold their ground against knockback. Their spells already in flight remain dangerous.
 
 ### 3 · The Hunt
 
-Defeat a 100 HP runner in 30 seconds inside a circular observatory. Follow its gold trail to intercept the next landing. The runner commits to a route 0.55 s before departure and leaves a delayed Rupture behind. When cornered it winds up a counter Slam for 0.45 s. Interrupt it, roll through it or burst away. Cut across the central ring, go underneath or use wall galleries to attack from above.
+Defeat a 100 HP runner inside a circular observatory. Follow its gold trail to intercept the next landing. The runner commits to a route 0.55 s before departure and leaves a delayed Rupture behind. When cornered it winds up a counter Slam for 0.45 s. Interrupt it, roll through it or burst away. Cut across the central ring, go underneath or use wall galleries to attack from above.
 
 ## Playtest order
 

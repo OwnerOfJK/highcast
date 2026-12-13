@@ -3,7 +3,7 @@ import { arenas, gauntlet, hunt, practice, starts, type Arena, type Vector } fro
 import { createPlayer, hoverTicks, rechargeTicks, rollTicks, settings, simulate, step, targetBurst } from './movement'
 import {
   activeEnemies, bolt, canCast, createCombat, damageFlashDuration, fireball, maxHealth, queueBolt, queueFireball, queueRupture,
-  queueSlam, roundTicks, rupture, targetRupture, updateCombat, windupTicks, type Mode,
+  queueSlam, rupture, targetRupture, updateCombat, windupTicks, type Mode,
 } from './combat'
 import { createView } from './scene'
 import { counterTicks, escapeCueTicks } from './opponents'
@@ -20,7 +20,6 @@ const choices = prompt.querySelectorAll<HTMLInputElement>('input')
 const hint = prompt.querySelector('p')!
 const title = document.querySelector('header small')!
 const round = document.querySelector<HTMLElement>('#round')!
-const timer = round.querySelector('time')!
 const objective = round.querySelector('small')!
 const bearing = document.querySelector<HTMLElement>('#bearing')!
 const hover = document.querySelector<HTMLElement>('#hover')!
@@ -231,21 +230,17 @@ function showWarning(label: string, progress: number, source?: Vector, escape = 
 }
 
 function showRound() {
-  const { result, ticksLeft, opponent, hazard } = combat
+  const { result, opponent, hazard } = combat
   const active = playing && !result
   hover.hidden = !active || !player.hover
   if (player.hover) hover.style.setProperty('--progress', String(player.hover / hoverTicks))
   if (result && defeat.hidden && playing) {
     defeat.querySelector('strong')!.textContent = result === 'Captured' ? 'Runner defeated' : result
-    const elapsed = ((roundTicks - ticksLeft) * step).toFixed(1) + ' s'
-    const detail = arena === hunt && opponent.health ? 'Runner · ' + opponent.health + ' HP' : 'You · ' + combat.playerHealth + ' HP'
-    defeat.querySelector('div')!.textContent = arena === practice ? '' : elapsed + '  ·  ' + detail
+    const detail = opponent.health ? 'Runner · ' + opponent.health + ' HP' : 'You · ' + combat.playerHealth + ' HP'
+    defeat.querySelector('div')!.textContent = arena === hunt ? detail : ''
   }
   defeat.hidden = !playing || !result
   if (arena !== practice) {
-    const time = (Math.ceil(ticksLeft * step * 10) / 10).toFixed(1)
-    if (timer.textContent !== time) timer.textContent = time
-    round.classList.toggle('urgent', ticksLeft * step <= 5)
     const goal = arena === hunt ? 'Runner · ' + opponent.health + ' HP' : 'Survive'
     if (objective.textContent !== goal) objective.textContent = goal
   }

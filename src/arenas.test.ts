@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { gauntlet, hunt, practice, type Arena, type Vector } from './arena'
-import { activeEnemies, canCast, createCombat, queueBolt, queueSlam, roundTicks, updateCombat } from './combat'
+import { activeEnemies, canCast, createCombat, queueBolt, queueSlam, updateCombat } from './combat'
 import { createPlayer, hoverTicks, simulate, step, targetBurst } from './movement'
 import { counterTicks, disableTicks, escapeCueTicks, windupTicks } from './opponents'
 
@@ -28,7 +28,7 @@ it('keeps Free Practice untimed with a respawning target', () => {
   const { combat, strike, advance } = session(practice)
   combat.mode = 'Passive'
   strike(combat.opponent.position, 6)
-  advance(roundTicks + 1)
+  advance(60 / step)
   expect(combat.result).toBe('')
   expect(combat.opponent.health).toBe(100)
   expect(combat.hits).toBe(6)
@@ -115,9 +115,9 @@ it('staggers three distinct attacks and defeats a stationary player', () => {
   advance(96)
   expect(combat.hazard?.age).toBe(0)
   expect(earth.position.y).toBe(9)
-  advance(roundTicks)
+  advance(15 / step)
   expect(combat.result).toBe('Defeated')
-  expect(combat.ticksLeft).toBeGreaterThan(0)
+  expect(combat.playerHealth).toBe(0)
 })
 
 it('temporarily silences the wizard actually hit and removes it from locks', () => {
@@ -138,24 +138,20 @@ it('temporarily silences the wizard actually hit and removes it from locks', () 
   expect(activeEnemies(combat)).toContain(pyro)
 })
 
-it('wins Gauntlet by strafing for 30 seconds and starts a fresh round on reset', () => {
+it('keeps Gauntlet running past 30 seconds until the player falls', () => {
   const { combat, advance } = session(gauntlet)
   const right = { x: 1, y: 0, z: 0 }
   const left = { x: -1, y: 0, z: 0 }
-  advance(120, right)
-  for (let i = 0; i < 7; i++) {
-    advance(240, left)
-    advance(240, right)
+  advance(1 / step, right)
+  for (let i = 0; i < 8; i++) {
+    advance(2 / step, left)
+    advance(2 / step, right)
   }
-  advance(119, left)
   expect(combat.result).toBe('')
-  expect(combat.ticksLeft).toBe(1)
-  advance(1)
-  expect(combat.result).toBe('Survived')
   expect(combat.playerHealth).toBeGreaterThan(0)
-  expect(combat.playerHealth).toBeLessThan(100)
-  expect(roundTicks * step).toBe(30)
-  expect(session(gauntlet).combat.ticksLeft).toBe(roundTicks)
+  advance(30 / step)
+  expect(combat.result).toBe('Defeated')
+  expect(session(gauntlet).combat.playerHealth).toBe(100)
 })
 
 it('telegraphs an escape, commits to it, and leaves a delayed trap behind', () => {
@@ -213,20 +209,22 @@ it('ends Hunt immediately on a kill without restoring the runner', () => {
   const { combat, player, strike } = session(hunt)
   strike(combat.opponent.position, 6)
   expect(combat.result).toBe('Captured')
-  const remaining = combat.ticksLeft
   for (let i = 0; i < 150; i++) updateCombat(combat, player)
   expect(combat.opponent.health).toBe(0)
-  expect(combat.ticksLeft).toBe(remaining)
+  expect(combat.result).toBe('Captured')
 })
 
-it('uses varied escape routes and ends Hunt when time runs out', () => {
-  const { combat, advance } = session(hunt)
+it('keeps the runner escaping past 30 seconds and allows a later victory', () => {
+  const { combat, advance, strike } = session(hunt)
+  advance(30 / step)
   const destinations = new Set<string>()
-  for (let i = 0; i < roundTicks; i++) {
+  for (let i = 0; i < 30 / step; i++) {
     advance(1)
     const enemy = combat.opponent
     if (enemy.grounded) destinations.add(JSON.stringify(enemy.position))
   }
+  expect(combat.result).toBe('')
   expect(destinations.size).toBeGreaterThanOrEqual(5)
-  expect(combat.result).toBe('Time expired')
+  strike(combat.opponent.position, 6)
+  expect(combat.result).toBe('Captured')
 })
