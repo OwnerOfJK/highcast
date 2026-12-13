@@ -31,7 +31,7 @@ Use an over-the-shoulder third-person camera. The mouse controls the camera and 
 
 **Propulsion** moves the wizard quickly to a visible, reachable target. Aim at the top or upper 2 m of a platform for a mint lock. A 0.75 m margin above and beside the lip helps with quick flicks. Aim at an opponent for a gold lock. Direct hits take priority over edge assistance. Press Space to commit to the destination. A miss, a blocked route or an unsafe landing leaves the charge available.
 
-An opponent burst normally stops 2.5 m short along the approach direction. On a narrow platform, land closer or to one side to keep both feet on the platform, leaving at least 1.25 m of separation. A route can rise early to clear a lower pillar. The destination stays fixed if the opponent moves. The camera and spell aim remain under player control throughout the burst. Propulsion travels at 38.25 m/s. Any visible platform with a clear route is in range. Opponent targeting and the route to the landing are limited to 26 m.
+An opponent burst normally stops 2.5 m short along the approach direction. On a narrow platform, land closer or to one side to keep both feet on the platform, leaving at least 1.25 m of separation. A route can rise early to clear a lower pillar. The destination stays fixed if the opponent moves. The camera and spell aim remain under player control throughout the burst. Propulsion travels at 32.5125 m/s. Any visible platform with a clear route is in range. Opponent targeting and the route to the landing are limited to 26 m.
 
 Aim at a new target and press Space again during a burst to redirect immediately. Playtesting starts with unlimited bursts. Turn off **Unlimited bursts** in **Tune practice** to practice with two charges. Charges refill one at a time, every 3 seconds. Spending the second charge preserves progress on the first. The two diamonds show the available charges and their recovery.
 
@@ -69,9 +69,9 @@ In the original training court, press T to cycle between the floor and two eleva
 
 ### 2 · The Gauntlet
 
-Survive as long as you can in the cathedral. The nave leaves you exposed. Six pillars break sightlines, wall balconies flank the aisle and suspended chandeliers give you a way across it. Three stationary wizards attack from different heights. The ground wizard locks a bolt onto your position. The left balcony wizard leads your movement with splash damage. The right balcony wizard can mark the ground beneath you even behind cover. Watch the red circle and move before it erupts.
+Survive as long as you can in the cathedral. The nave leaves you exposed. Six pillars break sightlines, wall balconies flank the aisle and suspended chandeliers give you a way across it. Three wizards attack from different heights. The ground wizard locks a bolt onto your position. The left balcony wizard leads your movement with splash damage. The right balcony wizard can mark the ground beneath you even behind cover. Watch the red circle and move before it erupts.
 
-Dealing 100 damage to a wizard silences it for four seconds. The wizards hold their ground against knockback. Their spells already in flight remain dangerous.
+The wizards stay where they land. Rupture can launch them and Slam can knock them off balconies. Deal 100 damage to defeat a wizard. Its spells already in flight remain dangerous, and it respawns at its original post after four seconds.
 
 ### 3 · The Hunt
 

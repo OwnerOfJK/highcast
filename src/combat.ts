@@ -1,6 +1,6 @@
 import { box, gauntlet, hunt, opponentBounds, practice, type Box, type Vector } from './arena'
 import { firstHit } from './collision'
-import { settings, step, type Player } from './movement'
+import { createPlayer, settings, step, type Player } from './movement'
 import { advanceProjectiles, type Projectile } from './projectiles'
 import { disableTicks, interruptCast, maxHealth, opponents, updateOpponents, type Enemy } from './opponents'
 
@@ -66,6 +66,7 @@ export function activeEnemies(combat: Combat) {
 function hitOpponent(combat: Combat, enemy: Enemy, damage: number) {
   enemy.health = Math.max(0, enemy.health - damage)
   if (combat.arena === gauntlet && !enemy.health) {
+    Object.assign(enemy, createPlayer(enemy.spawn, combat.arena))
     enemy.disabled = disableTicks
     enemy.lockedAim = undefined
     enemy.attackIn = Math.max(enemy.attackIn, Math.round(1 / step))
@@ -203,7 +204,7 @@ function updateRupture(combat: Combat, player: Player, aim?: Aim) {
       for (const enemy of combat.enemies) {
         if (enemy.disabled || !withinWave(point, enemy, rupture.radius)) continue
         hitOpponent(combat, enemy, rupture.damage)
-        if (combat.arena !== gauntlet) launchUp(enemy)
+        if (!enemy.disabled) launchUp(enemy)
       }
       if (!player.invulnerable && withinWave(point, player, rupture.radius)) {
         hurtPlayer(combat, rupture.damage)
@@ -259,7 +260,7 @@ function updateSlam(combat: Combat, player: Player, yaw: number) {
     if (enemy.disabled || !withinWave(player.position, enemy, slam.radius)) continue
     if (interruptCast(enemy)) combat.interrupted = true
     hitOpponent(combat, enemy, slam.damage)
-    if (combat.arena !== gauntlet) pushAway(enemy, player.position, yaw)
+    if (!enemy.disabled) pushAway(enemy, player.position, yaw)
   }
 }
 

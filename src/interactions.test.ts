@@ -188,7 +188,7 @@ it('interrupts a winding-up dummy and allows it to cast again normally', () => {
   expect(combat.opponent.shotsFired).toBe(1)
 })
 
-it('interrupts a stationary Gauntlet caster without dislodging it', () => {
+it('interrupts and pushes a casting Gauntlet wizard in the same Slam', () => {
   const { combat, advance } = fight({ x: -14, y: 5, z: -2.5 }, gauntlet)
   const pyro = combat.enemies[1]
   const before = { ...pyro.position }
@@ -196,8 +196,8 @@ it('interrupts a stationary Gauntlet caster without dislodging it', () => {
   queueSlam(combat)
   advance()
   expect(combat.interrupted).toBe(true)
-  advance(9)
-  expect(pyro.position).toEqual(before)
+  advance(slam.duration - 1)
+  expect(pyro.position.z).toBeCloseTo(before.z - slam.push)
   expect(pyro.lockedAim).toBeUndefined()
   expect(pyro.shotsFired).toBe(0)
 })

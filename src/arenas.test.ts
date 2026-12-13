@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { gauntlet, hunt, practice, type Arena, type Vector } from './arena'
-import { activeEnemies, createCombat, queueBolt, queueSlam, updateCombat } from './combat'
+import { activeEnemies, createCombat, queueBolt, queueRupture, queueSlam, rupture, slam, targetRupture, updateCombat } from './combat'
 import { createPlayer, hoverTicks, simulate, step, targetBurst } from './movement'
 import { counterTicks, disableTicks, escapeCueTicks, windupTicks } from './opponents'
 
@@ -72,10 +72,10 @@ it('redirects immediately from a suspended anchor and takes no free third charge
 it('keeps Slam armed until the first landing after a hover', () => {
   const { player, combat, advance } = session(gauntlet)
   simulate(player, idle, [gauntlet.anchors[0]])
-  advance(40)
-  expect(player.hover).toBeGreaterThan(0)
+  for (let i = 0; i < 80 && player.path.length; i++) advance(1)
+  expect(player.hover).toBe(hoverTicks)
   queueSlam(combat)
-  advance(hoverTicks)
+  advance(hoverTicks + 1)
   expect(combat.shockwave).toBeUndefined()
   expect(player.velocity.y).toBeLessThan(0)
   advance(70)
@@ -119,6 +119,76 @@ it('staggers three distinct attacks and defeats a stationary player', () => {
   advance(15 / step)
   expect(combat.result).toBe('Defeated')
   expect(combat.playerHealth).toBe(0)
+})
+
+it.each([0, 1, 2])('launches Gauntlet wizard %i and lands it back on the same level', index => {
+  const { combat, advance } = session(gauntlet)
+  const enemy = combat.enemies[index]
+  const start = { ...enemy.position }
+  const eye = { ...start, y: start.y + 1 }
+  queueRupture(combat, targetRupture(eye, { x: 0, y: -1, z: 0 }, gauntlet))
+  advance(rupture.delay + 1)
+  expect(enemy.health).toBe(100 - rupture.damage)
+  expect(enemy.velocity.y).toBeGreaterThan(0)
+  advance(Math.round(0.48 / step))
+  expect(enemy.position.y).toBeCloseTo(start.y + rupture.height, 2)
+  advance(Math.round(0.6 / step))
+  expect(enemy.grounded).toBe(true)
+  expect(enemy.position).toEqual(start)
+})
+
+it('pushes a wizard off a balcony and keeps it at the landing until respawn', () => {
+  const { player, combat, advance, strike } = session(gauntlet)
+  const pyro = combat.enemies[1]
+  const start = { ...pyro.position }
+  player.position = { ...start, x: start.x - 2.5 }
+  queueSlam(combat)
+  advance(1 / step)
+  expect(pyro.position.x).toBeCloseTo(start.x + slam.push)
+  expect(pyro.position.y).toBe(0)
+  expect(pyro.grounded).toBe(true)
+  const landing = { ...pyro.position }
+  advance(1 / step)
+  expect(pyro.position).toEqual(landing)
+  strike(landing, 5)
+  expect(pyro.disabled).toBeGreaterThan(0)
+  advance(disableTicks)
+  expect(pyro.position).toEqual(start)
+  expect(pyro.health).toBe(100)
+})
+
+it('falls when only the last step of a diagonal Slam clears the balcony', () => {
+  const { player, combat, advance } = session(gauntlet)
+  const earth = combat.enemies[2]
+  const { x, y, z } = earth.position
+  const angle = 59 * Math.PI / 180
+  player.position = { x: x + 1.5 * Math.cos(angle), y, z: z + 1.5 * Math.sin(angle) }
+  queueSlam(combat)
+  advance(slam.duration - 1)
+  expect(earth.grounded).toBe(true)
+  advance(1)
+  expect(earth.grounded).toBe(false)
+  advance(1 / step)
+  expect(earth.position.y).toBe(0)
+})
+
+it('clears unfinished knockback when a wizard is defeated in midair', () => {
+  const { player, combat, advance, strike } = session(gauntlet)
+  const earth = combat.enemies[2]
+  const start = { ...earth.position }
+  player.position = { ...start, x: start.x + 2.5 }
+  queueSlam(combat)
+  advance(slam.duration - 5)
+  expect(earth.grounded).toBe(false)
+  expect(earth.pushRemaining).toBeGreaterThan(0)
+  strike(earth.position, 5)
+  expect(earth.disabled).toBeGreaterThan(0)
+  advance(disableTicks + slam.duration)
+  expect(earth.health).toBe(100)
+  expect(earth.position).toEqual(start)
+  expect(earth.grounded).toBe(true)
+  expect(earth.velocity).toEqual(idle)
+  expect(earth.pushRemaining).toBe(0)
 })
 
 it('temporarily silences the wizard actually hit and removes it from locks', () => {

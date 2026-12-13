@@ -27,6 +27,7 @@ type Role = 'Dummy' | 'Arcane' | 'Pyromancer' | 'Earth' | 'Runner'
 function wizard(arena: Arena, role: Role, spawn: Vector, firstCast: number) {
   return {
     ...createPlayer(spawn, arena),
+    spawn,
     role,
     health: maxHealth,
     hitFlash: 0,

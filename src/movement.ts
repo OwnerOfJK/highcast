@@ -3,7 +3,7 @@ import { expand, firstHit, move } from './collision'
 
 export const step = 1 / 120
 export const settings = {
-  speed: 7, burst: 38.25, opponentRange: 26, gravity: 30, assist: 2,
+  speed: 7, burst: 32.5125, opponentRange: 26, gravity: 30, assist: 2,
   arrivalDistance: 2.5, tolerance: 0.25,
 }
 export const rechargeTicks = Math.round(3 / step)
@@ -270,7 +270,8 @@ export function simulate(player: Player, walk: Vector, launch?: Vector[], roll?:
 export function movePushed(player: Player, obstacles: Box[]) {
   const { velocity } = player
   velocity.y -= settings.gravity * step
-  player.grounded = move(player.position, velocity, step, obstacles)
+  const touchedGround = move(player.position, velocity, step, obstacles)
+  player.grounded = touchedGround && !!firstHit(player.position, down, obstacles)
   if (player.pushRemaining) {
     const remaining = (player.pushRemaining - 1) / player.pushRemaining
     velocity.x *= remaining

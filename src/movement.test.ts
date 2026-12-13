@@ -28,7 +28,7 @@ describe('platform assist', () => {
     const path = targetPlatform(player.position, eye, towards(eye, { x: 0, y, z: 5.5 }))
     expect(path).toBeDefined()
     simulate(player, idle, path)
-    for (let i = 1; i < 40 && player.path.length; i++) {
+    for (let i = 1; i < 120 && player.path.length; i++) {
       if (player.position.z < 5.82) expect(player.position.y).toBeGreaterThanOrEqual(4)
       simulate(player, idle)
     }
@@ -102,7 +102,7 @@ describe('platform assist', () => {
     const path = targetPlatform(player.position, eye, forward)
     expect(path).toBeDefined()
     simulate(player, idle, path)
-    expect(Math.hypot(player.velocity.x, player.velocity.y, player.velocity.z)).toBeCloseTo(38.25)
+    expect(Math.hypot(player.velocity.x, player.velocity.y, player.velocity.z)).toBeCloseTo(32.5125, 4)
     for (let i = 0; i < 120 && player.path.length; i++) simulate(player, idle)
     expect(player.position).toEqual({ x: -3, y: 2, z: -13 })
     expect(player.grounded).toBe(true)
