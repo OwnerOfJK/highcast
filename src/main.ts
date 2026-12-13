@@ -47,7 +47,7 @@ function reset() {
 
 const gui = new GUI({ title: 'Tune practice' })
 gui.add(settings, 'burst', 20, 75, 1).name('Burst speed')
-gui.add(settings, 'range', 8, 40, 0.5).name('Dash range')
+gui.add(settings, 'opponentRange', 8, 40, 0.5).name('Opponent range')
 gui.add(settings, 'assist', 0, 3, 0.05).name('Edge assist (m)')
 gui.add(settings, 'arrivalDistance', 1.5, 4, 0.1).name('Stop distance (m)')
 gui.add(settings, 'tolerance', 0, 0.6, 0.05).name('Opponent margin (m)')

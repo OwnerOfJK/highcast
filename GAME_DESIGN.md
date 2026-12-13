@@ -26,7 +26,7 @@ Use an over-the-shoulder third-person camera. The mouse controls the camera and 
 
 **Propulsion** moves the wizard quickly to a visible, reachable target. Aim at the top or upper face of a platform for a mint lock. Aim at an opponent for a gold lock. Press Space to commit to the destination. A miss, a blocked route or an unsafe landing leaves the charge available.
 
-An opponent burst stops about 2.5 m short along the approach direction, level with the opponent’s footing. The destination stays fixed if the opponent moves. The camera and spell aim remain under player control throughout the burst. The prototype starts at 45 m/s with a 26 m range.
+An opponent burst stops about 2.5 m short along the approach direction, level with the opponent’s footing. The destination stays fixed if the opponent moves. The camera and spell aim remain under player control throughout the burst. Propulsion travels at 45 m/s. Any visible platform with a clear route is in range. Opponent targeting is limited to 26 m.
 
 Start with one charge restored on landing. A later playtest adds a second charge, recovery over time and the ability to redirect mid-burst with another press. Show both charges and their recharge progress.
 
@@ -57,7 +57,7 @@ The training dummy stays in place and periodically fires a dodgeable projectile.
 3. **Redirect and evade.** Add incoming shots, health, rolling and the second charge. Can you dodge and redirect deliberately under pressure?
 4. **Combine spells.** Add Rupture, then Fireball. Can you place Rupture on an elevated platform and follow the knock-up with a bolt? Does Fireball reward predicting a landing?
 
-Tune burst speed, range, arrival distance, recharge time, dodge timing, spell damage and arena distances through play.
+Tune burst speed, opponent range, arrival distance, recharge time, dodge timing, spell damage and arena distances through play.
 
 ## Later milestones
 

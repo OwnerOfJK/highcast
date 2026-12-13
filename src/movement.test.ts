@@ -82,10 +82,22 @@ describe('platform assist', () => {
     expect(path?.at(-1)).toEqual({ x: -12, y: 6, z: -5.5 })
   })
 
-  it('rejects a target outside dash range', () => {
-    const start = { x: -3, y: 0, z: 17 }
-    const origin = { x: -3, y: 1.8, z: 18 }
-    expect(targetPlatform(start, origin, forward)).toBeUndefined()
+  it('locks across the arena and lands beyond the opponent range', () => {
+    const player = createPlayer({ x: -3, y: 0, z: 19.5 })
+    const eye = { x: -3, y: 1.8, z: 19.8 }
+    const path = targetPlatform(player.position, eye, forward)
+    expect(path).toBeDefined()
+    simulate(player, idle, path)
+    for (let i = 0; i < 100 && player.path.length; i++) simulate(player, idle)
+    expect(player.position).toEqual({ x: -3, y: 2, z: -13 })
+    expect(player.grounded).toBe(true)
+  })
+
+  it('targets a distant platform from another platform at the same height', () => {
+    const start = { x: -15, y: 4, z: 13 }
+    const eye = { x: -19, y: 6, z: 13 }
+    const end = { x: 14, y: 4, z: 12 }
+    expect(targetPlatform(start, eye, towards(eye, end))).toEqual([end])
   })
 })
 

@@ -3,7 +3,7 @@ import { expand, firstHit, move } from './collision'
 
 export const step = 1 / 120
 export const settings = {
-  speed: 7, burst: 45, range: 26, gravity: 30, assist: 1.25,
+  speed: 7, burst: 45, opponentRange: 26, gravity: 30, assist: 1.25,
   arrivalDistance: 2.5, tolerance: 0.25,
 }
 const radius = 0.32
@@ -41,12 +41,12 @@ function length(v: Vector) {
   return Math.hypot(v.x, v.y, v.z)
 }
 
-function landingPath(start: Vector, end: Vector) {
+function landingPath(start: Vector, end: Vector, maxDistance = Infinity) {
   const lower = start.y < end.y ? start : end
   const higher = start.y < end.y ? end : start
   const delta = difference(lower, higher)
   const hit = firstHit(lower, delta, obstacles)
-  if (!hit) return length(delta) <= settings.range ? [end] : undefined
+  if (!hit) return length(delta) <= maxDistance ? [end] : undefined
   if (hit.box.max.y !== higher.y) return
 
   const lip = along(lower, delta, hit.time)
@@ -54,7 +54,7 @@ function landingPath(start: Vector, end: Vector) {
   lip.y = higher.y
   const approach = difference(lower, lip)
   const finish = difference(lip, higher)
-  if (length(approach) + length(finish) > settings.range) return
+  if (length(approach) + length(finish) > maxDistance) return
   const blocker = firstHit(lower, approach, obstacles)
   if (blocker && blocker.time < 1 - 1e-8) return
   if (firstHit(lip, finish, obstacles)) return
@@ -66,7 +66,7 @@ const down = { x: 0, y: -0.00001, z: 0 }
 function approachOpponent(start: Vector, opponent: Vector) {
   const offset = difference(opponent, start)
   const horizontal = Math.hypot(offset.x, offset.z)
-  if (horizontal <= settings.arrivalDistance + 1e-8 || length(offset) > settings.range) return
+  if (horizontal <= settings.arrivalDistance + 1e-8 || length(offset) > settings.opponentRange) return
 
   const end = along(opponent, offset, settings.arrivalDistance / horizontal)
   end.y = opponent.y
@@ -83,7 +83,7 @@ function approachOpponent(start: Vector, opponent: Vector) {
   const chest = { ...end, y: end.y + 1.1 }
   const toOpponent = { x: opponent.x - end.x, y: 0, z: opponent.z - end.z }
   if (firstHit(chest, toOpponent, solids)) return
-  return landingPath(start, end)
+  return landingPath(start, end, settings.opponentRange)
 }
 
 function approachPlatform(start: Vector, { min, max }: Box, point: Vector) {
@@ -102,7 +102,7 @@ function approachPlatform(start: Vector, { min, max }: Box, point: Vector) {
 type BurstTarget = { kind: 'platform' | 'opponent'; path: Vector[] }
 
 export function targetBurst(start: Vector, eye: Vector, direction: Vector, opponent: Vector): BurstTarget | undefined {
-  const ray = scaled(direction, settings.range + 6)
+  const ray = scaled(direction, 80)
   const body = opponentBounds(opponent)
   const hit = firstHit(eye, ray, [body, ...solids], { includeEdges: true })
 
