@@ -62,6 +62,25 @@ function markGround(combat: Combat, position: Vector) {
   combat.hazard = { target: { point, surface: hit.box }, age: 0 }
 }
 
+function nextShot(caster: Enemy) {
+  const seconds = caster.role === 'Pyromancer' ? 3.2 : caster.role === 'Arcane' ? 1.6 : 2
+  return Math.round(seconds / step)
+}
+
+export function interruptCast(enemy: Enemy) {
+  if (enemy.lockedAim) {
+    enemy.lockedAim = undefined
+    enemy.attackIn = nextShot(enemy)
+    return true
+  }
+  if (enemy.counterIn) {
+    enemy.counterIn = 0
+    enemy.counterCooldown = Math.round(3 / step)
+    return true
+  }
+  return false
+}
+
 function shoot(combat: Combat, caster: Enemy, player: Player) {
   const fire = caster.role === 'Pyromancer'
   caster.attackIn--
@@ -87,7 +106,7 @@ function shoot(combat: Combat, caster: Enemy, player: Player) {
     kind: fire ? 'hostileFire' : 'enemy', age: 0, position: origin,
     velocity: { x: x * scale, y: y * scale, z: z * scale },
   })
-  caster.attackIn = Math.round((fire ? 3.2 : caster.role === 'Arcane' ? 1.6 : 2) / step)
+  caster.attackIn = nextShot(caster)
   caster.lockedAim = undefined
   caster.shotsFired++
   if (caster.role !== 'Dummy' || combat.mode !== 'Mobile' || !caster.grounded || caster.pushRemaining || caster.shotsFired % 2) return

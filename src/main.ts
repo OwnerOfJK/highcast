@@ -2,14 +2,14 @@ import GUI from 'lil-gui'
 import { arenas, gauntlet, hunt, practice, starts, type Arena, type Vector } from './arena'
 import { createPlayer, hoverTicks, rechargeTicks, rollTicks, settings, simulate, step, targetBurst } from './movement'
 import {
-  activeEnemies, bolt, canCast, createCombat, damageFlashDuration, fireball, maxHealth, queueBolt, queueFireball, queueRupture,
-  queueSlam, rupture, targetRupture, updateCombat, windupTicks, type Mode,
+  activeEnemies, aimRupture, bolt, createCombat, damageFlashDuration, fireball, maxHealth, queueBolt, queueRupture,
+  queueSlam, rupture, slam, updateCombat, windupTicks, type GroundTarget, type Mode,
 } from './combat'
 import { createView } from './scene'
 import { counterTicks, escapeCueTicks } from './opponents'
 import {
-  castSound, enableSound, eruptionSound, explosionSound, fireSound, hurtSound,
-  impactSound, markSound, rollSound, slamSound, sound, warningSound,
+  burstSound, castSound, clashSound, enableSound, eruptionSound, explosionSound, fireSound, hurtSound,
+  impactSound, markSound, queueSound, rollSound, slamSound, sound, unavailableSound, warningSound,
 } from './sound'
 import './style.css'
 
@@ -25,10 +25,10 @@ const bearing = document.querySelector<HTMLElement>('#bearing')!
 const hover = document.querySelector<HTMLElement>('#hover')!
 const charge = document.querySelector<HTMLElement>('#charge')!
 const crosshair = document.querySelector<HTMLElement>('#crosshair')!
+const feedback = document.querySelector<HTMLElement>('#feedback')!
 const status = charge.querySelector('b')!
 const boltStatus = document.querySelector<HTMLElement>('#bolt b')!
 const ruptureStatus = document.querySelector<HTMLElement>('#rupture b')!
-const fireballStatus = document.querySelector<HTMLElement>('#fireball b')!
 const slamStatus = document.querySelector<HTMLElement>('#slam b')!
 const hits = document.querySelector<HTMLElement>('#hits')!
 const health = document.querySelector<HTMLElement>('#health b')!
@@ -66,7 +66,7 @@ function clearInput() {
   combat.buffered = 0
   combat.fireballBuffer = 0
   combat.pendingRupture = undefined
-  combat.pendingSlam = undefined
+  feedback.textContent = ''
   launch = undefined
   roll = undefined
   clickAim = undefined
@@ -143,10 +143,33 @@ button.onclick = enter
 canvas.onclick = () => {
   if (!playing) enter()
 }
+
+function showFeedback(message: string) {
+  feedback.textContent = message
+  feedback.animate({ opacity: [1, 1, 0], transform: ['translateY(3px)', 'translateY(-5px)'] }, 500)
+}
+
+function acknowledge(label: HTMLElement, accepted: boolean, queued = false) {
+  const key = label.parentElement!.querySelector('kbd')!
+  key.animate({ backgroundColor: [accepted ? '#427f82' : '#a33c46', '#13152aab'] }, 230)
+  if (!accepted) unavailableSound()
+  else if (queued) queueSound()
+}
+
+document.addEventListener('contextmenu', event => {
+  if (playing) event.preventDefault()
+})
 document.addEventListener('mousedown', event => {
-  if (!playing || combat.result || event.button !== 0) return
-  if (canCast(player) && !combat.cooldown) clickAim = view.aim(displayedPosition, yaw, pitch)
-  queueBolt(combat)
+  if (!playing || combat.result) return
+  if (event.button === 0) {
+    const accepted = queueBolt(combat)
+    if (accepted && !combat.cooldown) clickAim = view.aim(displayedPosition, yaw, pitch)
+    acknowledge(boltStatus, accepted, !!combat.cooldown)
+  }
+  if (event.button === 2) {
+    const delayed = !player.grounded || !!launch || !!combat.slamCooldown
+    acknowledge(slamStatus, queueSlam(combat), delayed)
+  }
 })
 document.addEventListener('pointerlockchange', () => {
   playing = document.pointerLockElement === canvas
@@ -174,8 +197,11 @@ window.addEventListener('keydown', event => {
   }
   if (combat.result) return
   keys.add(event.code)
-  if (event.code === 'KeyQ') queueFireball(combat)
-  if (event.code === 'KeyF') queueSlam(combat, yaw)
+  if (event.code === 'KeyQ') {
+    const target = aimRupture(combat, view.aim(displayedPosition, yaw, pitch))
+    acknowledge(ruptureStatus, queueRupture(combat, target), !!combat.ruptureCooldown)
+    if (!target && !combat.ruptureCooldown) showFeedback('Aim at ground')
+  }
   if (event.code === 'ShiftLeft' || event.code === 'ShiftRight' ||
       (event.shiftKey && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(event.code))) {
     roll = walkDirection()
@@ -185,16 +211,12 @@ window.addEventListener('keydown', event => {
     if (player.charges && !launch) {
       const { eye, direction } = view.aim(displayedPosition, yaw, pitch)
       launch = burstLock(eye, direction)?.path
+      if (launch) burstSound()
     }
+    acknowledge(status, !!launch)
   }
 })
-window.addEventListener('keyup', event => {
-  if (!keys.delete(event.code) || !playing || combat.result) return
-  if (event.code === 'KeyE') {
-    const { eye, direction } = view.aim(displayedPosition, yaw, pitch)
-    queueRupture(combat, targetRupture(eye, direction, arena))
-  }
-})
+window.addEventListener('keyup', event => keys.delete(event.code))
 
 function burstLock(eye: Vector, direction: Vector) {
   const targets = activeEnemies(combat).map(enemy => enemy.position)
@@ -262,29 +284,26 @@ function showRound() {
   if (enemy) showWarning(enemy.role === 'Pyromancer' ? 'Fireball' : 'Incoming bolt', 1 - enemy.attackIn / windupTicks, enemy.position)
 }
 
-function updateHud(eye: Vector, direction: Vector, preview: boolean) {
+function updateHud(eye: Vector, direction: Vector, preview?: GroundTarget) {
   const { charges } = player
   const target = charges ? burstLock(eye, direction) : undefined
   crosshair.classList.toggle('assisted', target?.kind === 'platform')
   crosshair.classList.toggle('anchor', target?.kind === 'anchor')
   crosshair.classList.toggle('opponent', target?.kind === 'opponent')
+  crosshair.classList.toggle('snapped', !!preview?.snapped)
 
   crosshair.classList.toggle('hit', combat.hitFlash > 0)
-  const boltLabel = combat.buffered ? 'Queued' : combat.cooldown ? 'Charging' : canCast(player) ? 'Ready' : 'Airborne'
+  const boltLabel = combat.buffered ? 'Queued' : combat.cooldown ? 'Charging' : 'Ready'
   if (boltStatus.textContent !== boltLabel) boltStatus.textContent = boltLabel
-  let ruptureLabel = canCast(player) ? 'Hold to aim' : 'Airborne'
+  let ruptureLabel = preview?.snapped ? 'Under target' : preview ? 'Ready' : 'Aim at ground'
   if (combat.mark && combat.mark.age < rupture.delay) ruptureLabel = 'Marked'
+  else if (combat.pendingRupture) ruptureLabel = 'Queued'
   else if (combat.ruptureCooldown) ruptureLabel = cooldownLabel(combat.ruptureCooldown)
-  else if (keys.has('KeyE')) ruptureLabel = preview ? 'Release' : 'Aim at ground'
   if (ruptureStatus.textContent !== ruptureLabel) ruptureStatus.textContent = ruptureLabel
-  let fireLabel = canCast(player) ? 'Ready' : 'Airborne'
-  if (combat.fireballIn) fireLabel = 'Casting'
-  else if (combat.fireballCooldown) fireLabel = cooldownLabel(combat.fireballCooldown)
-  if (fireballStatus.textContent !== fireLabel) fireballStatus.textContent = fireLabel
-  let slamLabel = player.grounded ? 'Ready' : 'Airborne'
-  if (combat.slamCooldown) slamLabel = cooldownLabel(combat.slamCooldown)
+  let slamLabel = player.grounded ? 'Ready' : 'On landing'
+  if (combat.shockwave && combat.shockwave.age < slam.blockTicks) slamLabel = 'Blocking'
   else if (combat.pendingSlam) slamLabel = 'Armed'
-  else if (player.path.length || player.hover) slamLabel = 'On landing'
+  else if (combat.slamCooldown) slamLabel = cooldownLabel(combat.slamCooldown)
   if (slamStatus.textContent !== slamLabel) slamStatus.textContent = slamLabel
   const count = combat.hits + (combat.hits === 1 ? ' hit' : ' hits')
   if (hits.textContent !== count) hits.textContent = count
@@ -319,8 +338,11 @@ function frame(now: number) {
   while (playing && accumulator >= step && !combat.result) {
     Object.assign(previous, player.position)
     simulate(player, walk, launch, roll)
+    if (roll) acknowledge(rollStatus, player.rollRemaining === rollTicks)
     if (player.rollRemaining === rollTicks) rollSound()
-    const needsAim = combat.fireballIn === 1 || (combat.buffered && canCast(player))
+    const releaseRupture = combat.pendingRupture === 'buffered' && combat.ruptureCooldown === 1
+    const needsAim = combat.fireballIn === 1 || (combat.buffered && combat.cooldown <= 1) ||
+      releaseRupture || (combat.pendingSlam && player.grounded)
     const aim = needsAim ? clickAim ?? view.aim(player.position, yaw, pitch) : undefined
     const lastImpact = combat.impact
     const lastExplosion = combat.explosion
@@ -328,10 +350,19 @@ function frame(now: number) {
     const healthBefore = combat.playerHealth
     if (updateCombat(combat, player, aim)) castSound()
     if (combat.mark?.age === 0) markSound()
+    else if (releaseRupture) {
+      acknowledge(ruptureStatus, false)
+      showFeedback('Aim at ground')
+    }
     if (combat.mark?.age === rupture.delay) eruptionSound()
     if (combat.fireballIn === fireball.windup) fireSound()
     if (combat.explosion !== lastExplosion) explosionSound()
     if (combat.shockwave?.age === 0) slamSound()
+    const clash = combat.clash?.age === 0 ? combat.clash.kind : undefined
+    if (clash || combat.interrupted) {
+      clashSound()
+      showFeedback(clash ?? 'Interrupted')
+    }
     if (combat.enemies.some(enemy => enemy.lockedAim && enemy.attackIn === windupTicks)) warningSound()
     if (combat.hazard?.age === 0 || combat.opponent.counterIn === counterTicks) warningSound()
     if (combat.opponent.escape && combat.opponent.attackIn === escapeCueTicks) markSound()
@@ -353,10 +384,10 @@ function frame(now: number) {
     y: previous.y + (position.y - previous.y) * alpha,
     z: previous.z + (position.z - previous.z) * alpha,
   }
-  const placing = keys.has('KeyE') && !combat.ruptureCooldown && !combat.result
+  const placing = playing && !combat.ruptureCooldown && !combat.result
   const { eye, direction, preview } = view.render(displayedPosition, yaw, pitch, player, dt, combat, placing)
 
-  updateHud(eye, direction, !!preview)
+  updateHud(eye, direction, preview)
   frames++
   if (now - lastStats > 250) {
     debug.hidden = !controls.debug

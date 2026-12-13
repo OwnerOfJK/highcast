@@ -6,11 +6,11 @@ The prototype is a **solo browser playground**. Practice the kit against a dummy
 
 ## What a fight should feel like
 
-Roll past an incoming bolt, aim at a pillar’s lip and burst onto it. Turn in flight and cast a bolt across the room. Once you land, mark the floor below with Arcane Rupture. If the eruption catches your opponent, aim a bolt at them as they rise. If they escape, decide whether to spend your last burst chasing them.
+When your opponent starts casting, decide whether to save Ground Slam for a block or close the gap. To attack, mark the ground a few metres behind them. Burst toward them and arm Ground Slam in flight. On landing, interrupt their cast and push them into the mark. Aim a Bolt as the eruption lifts them.
 
 ## Controls
 
-Use an over-the-shoulder third-person camera. The mouse controls the camera and aim freely, including above and below the wizard.
+Use an over-the-shoulder third-person camera. The mouse controls the camera and aim freely, including above and below the wizard. Every wizard will share the same inputs for a primary spell, a signature spell, a tactical spell, mobility and a directional roll. The **Battlemage** is the first playable wizard.
 
 | Input | Action |
 | --- | --- |
@@ -18,10 +18,9 @@ Use an over-the-shoulder third-person camera. The mouse controls the camera and 
 | Mouse | Look and aim |
 | Space | Burst to the targeted ledge, opponent or floating rune |
 | Shift + movement direction | Roll on the ground |
-| Left click | Fire Arcane Bolt |
-| Hold E, then release | Preview and place Arcane Rupture |
-| Q | Cast Fireball |
-| F | Use Ground Slam or arm it during a burst |
+| Left click | Cast Arcane Bolt |
+| Right click | Use Ground Slam or arm it for landing |
+| Q | Place Arcane Rupture immediately |
 | M | Cycle between Attacking, Mobile and Passive practice |
 | T | Cycle the three Free Practice starting positions |
 | R | Restart the current run |
@@ -42,18 +41,19 @@ In the Gauntlet and the Hunt, mint edges mark permanent landings. A violet lock 
 
 ## Casting
 
-All spells can be cast while grounded or during Propulsion. Casting and bursting can overlap without interrupting either action. Projectiles leave the staff with their own velocity and cooldowns continue normally. While falling outside a burst, players can aim and queue a cast in the last 100 ms before landing.
+Cast while running, rolling, bursting, hovering, rising or falling. Each press requests one spell. Aim stays free until release, and projectiles leave the staff with their own velocity. Each spell has an independent cooldown. Pressing up to 100 ms early queues one cast for when the spell is ready.
 
 | Spell | Behavior | What it rewards |
 | --- | --- | --- |
 | Arcane Bolt | Fires immediately at 28 m/s for 18 damage. Recharges in 0.45 s. | Precise aim and sustained pressure |
-| Arcane Rupture | Hold to preview a 3 m radius on the floor or a platform. Release to mark it. After 1 s the area erupts for 24 damage and launches anyone still inside 3.5 m upward, including you. Recharges in 5 s. | Denying space and setting up a follow-up shot |
-| Fireball | Aim freely during the 0.3 s windup. The projectile travels at 16 m/s, dealing 36 damage on a direct hit or 24 damage within 2.5 m of impact. Recharges in 3 s. | Predicting movement and catching a landing |
-| Ground Slam | Hit opponents within 3.5 m for 24 damage and push them up to 5 m directly away from you. Recharges in 3 s. | Choosing an approach angle to knock someone off high ground or into a marked Rupture |
+| Ground Slam | Hit opponents within 3.5 m for 24 damage, interrupt a spell winding up and push them up to 5 m directly away. Block incoming projectiles for 150 ms. Recharges in 3 s from impact. | Choosing between a defensive block and an aggressive push |
+| Arcane Rupture | Mark a 3 m radius on the floor or a platform. After 1 s it erupts for 24 damage and launches anyone still inside 3.5 m upward, including you. Recharges in 5 s. | Denying space and setting up a follow-up shot |
 
-Neither projectile homes in. Both can be dodged or intercepted by cover. Rupture's warning circle stays visible until the eruption so an opponent has time to escape.
+**Placing Rupture.** A faint violet ring previews the area. Aim at a visible opponent’s torso or head to place the mark on the surface directly below them. A violet chevron under the crosshair confirms this. Aim past their legs or to one side to place a trap farther away. The mark stays where you cast it. An invalid target costs no cooldown. Propulsion can carry you clear before the eruption.
 
-Each spell has its own cooldown. Ground Slam hits immediately on the ground. Press F during Propulsion to slam when you land, even if you redirect first. The shockwave respects cover and height differences. Walls stop the push, and a dummy pushed off a ledge falls to the floor.
+**Timing Slam.** Right click on the ground for immediate impact. In the air, a glowing fist signals that Slam will trigger on the first landing, even after redirecting or hovering. The shockwave respects cover and elevation. Walls stop the push, and opponents can fall from ledges. Slam can interrupt an incoming cast or the runner’s counter. A mark already placed still erupts.
+
+**Intercepting projectiles.** Opposing Bolts cancel on direct contact in flight. Two Fireballs do the same. A Fireball passes through a Bolt and destroys it. Slam’s brief block starts on impact and destroys incoming Bolts and Fireballs within reach without triggering an explosion. Cover stops spells, including the block.
 
 ## Solo arenas
 
@@ -83,7 +83,7 @@ Start with the camera, room, collision, gravity and one burst. Can you reliably 
 
 1. **Attack on the move.** Burst toward the dummy, fire during the approach, or cast sideways on the way to a platform. Can you keep aiming through arrival?
 2. **Redirect and evade.** Add incoming shots, health, rolling and the second charge. Can you dodge and redirect deliberately under pressure?
-3. **Combine spells.** Add Rupture, then Fireball, then Ground Slam. Can you follow a knock-up with a bolt, predict a landing with Fireball or burst into close range and push the dummy into a pending eruption?
+3. **Combine spells.** Can you push the dummy into a pending eruption, hit it as it rises, or intercept a shot with a Bolt? When is it worth saving Slam for a block?
 4. **Compare arenas.** Which routes make you choose between taking cover, gaining height and closing distance? Can you read the next threat or escape in time to respond?
 
 Tune burst speed, opponent range, arrival distance, recharge time, dodge timing, spell damage and arena distances through play.
@@ -92,7 +92,8 @@ Tune burst speed, opponent range, arrival distance, recharge time, dodge timing,
 
 - Use Gauntlet and Hunt playtests to choose the sightlines, escape routes and elevation changes for a dedicated 1v1 arena.
 - Play online 1v1 on separate machines. Start both players with the same wizard and abilities. Add matchmaking, shared arena spawns and a countdown.
-- Explore wizard profiles only after the shared kit feels good. A mobility specialist and a stronger grounded caster are possible variations on the balanced wizard.
+- Once the Battlemage feels good, try a Pyromancer with Ember, Fireball, Flame Wall and Flame Dash, then a Stormcaller with Lightning Bolt, Chain Lightning, Vortex and Blink. Both keep Roll.
+- The future Pyromancer’s Fireball already supports free aim during a 0.3 s windup, 16 m/s travel, 36 direct damage or 24 splash damage within 2.5 m, and a 3 s cooldown. Playtest radial displacement when the Pyromancer becomes playable.
 
 ## Technical direction
 

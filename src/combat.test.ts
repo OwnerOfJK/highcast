@@ -60,19 +60,17 @@ it('allows a miss and expires the projectile at the wall', () => {
   expect(combat.hits).toBe(0)
 })
 
-it.each([[12, 0.15, 1], [13, 0.18, 0]])('resolves a click %i ticks before landing from a fall', (ticks, height, shots) => {
+it.each([-3, 10])('fires immediately while airborne with vertical speed %i', velocity => {
   const combat = createCombat()
   const player = createPlayer(starts[0])
   player.grounded = false
-  player.position.y = height
+  player.position.y = 3
+  player.velocity.y = velocity
   queueBolt(combat)
-  for (let i = 0; i < ticks; i++) {
-    simulate(player, idle)
-    updateCombat(combat, player, aim)
-    if (!player.grounded) expect(combat.bolts).toHaveLength(0)
-  }
-  expect(player.grounded).toBe(true)
-  expect(combat.bolts).toHaveLength(shots)
+  simulate(player, idle)
+  expect(updateCombat(combat, player, aim)).toBe(true)
+  expect(player.grounded).toBe(false)
+  expect(combat.bolts).toHaveLength(1)
   expect(combat.buffered).toBe(0)
 })
 
@@ -94,7 +92,7 @@ it('buffers one follow-up during cooldown and does not repeat without input', ()
 })
 
 it('restores dummy health after six hits without losing the practice count', () => {
-  const combat = createCombat()
+  const combat = createCombat('Passive')
   const player = createPlayer({ x: dummy.x, y: 0, z: 10 })
   for (let cast = 0; cast < 6; cast++) {
     queueBolt(combat)

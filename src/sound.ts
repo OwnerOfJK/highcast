@@ -52,6 +52,26 @@ export function rollSound() {
   tone(310, 110, 0, 0.25, 0.14)
 }
 
+export function burstSound() {
+  tone(165, 660, 0, 0.23, 0.14)
+  tone(330, 988, 0.03, 0.32, 0.07)
+}
+
+export function queueSound() {
+  tone(294, 440, 0, 0.16, 0.09)
+  tone(587, 880, 0.015, 0.23, 0.06)
+}
+
+export function unavailableSound() {
+  tone(174, 123, 0, 0.1, 0.08)
+}
+
+export function clashSound() {
+  tone(880, 1760, 0, 0.16, 0.13)
+  tone(1318, 1318, 0.02, 0.32, 0.09)
+  tone(1976, 1964, 0.04, 0.35, 0.05)
+}
+
 export function markSound() {
   tone(392, 785, 0, 0.5, 0.13)
   tone(587, 1175, 0.06, 0.72, 0.1)

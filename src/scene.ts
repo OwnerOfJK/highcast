@@ -3,9 +3,9 @@ import { arenas, gauntlet, hunt, platforms, practice, walls, type Arena, type Ve
 import { block, gold, mesh, mint, ring } from './shapes'
 import { buildCathedral, buildObservatory } from './architecture'
 import { counterTicks, disableTicks, type Enemy } from './opponents'
-import { buildAnchors, spellEffects, staffMagic, warningRune } from './magic'
+import { buildAnchors, fistMagic, spellEffects, staffMagic, warningRune } from './magic'
 import { rollTicks, step, type Player } from './movement'
-import { bolt, fireball, rupture, slam, windupTicks, maxHealth, staffTip, targetRupture, type Combat } from './combat'
+import { aimRupture, bolt, fireball, rupture, slam, windupTicks, maxHealth, staffTip, type Combat } from './combat'
 import { firstHit } from './collision'
 
 function markHeight(parent: THREE.Object3D, height: number, depth: number) {
@@ -108,7 +108,7 @@ function buildWizard() {
     block(wizard, shadow, x, 0.18, 0, 0.2, 0.36, 0.26)
   }
   const leftArm = block(wizard, robe, -0.32, 0.97, 0, 0.2, 0.56, 0.3)
-  leftArm.rotation.z = -0.16
+  const fist = fistMagic(wizard)
   mesh(wizard, new THREE.CylinderGeometry(0.28, 0.47, 1, 9), robe, 0, 0.77, 0)
   mesh(wizard, new THREE.CylinderGeometry(0.47, 0.48, 0.05, 9), gold, 0, 0.3, 0)
   mesh(wizard, new THREE.IcosahedronGeometry(0.285, 1), shadow, 0, 1.45, 0)
@@ -136,14 +136,17 @@ function buildWizard() {
   mesh(tip, new THREE.OctahedronGeometry(0.13), mint, 0, 0, 0, false).scale.y = 1.5
   const charge = staffMagic(tip)
 
-  function cast(progress: number, heat: number, strike: number) {
-    leftArm.position.y = 0.97 - 0.46 * strike
+  function cast(progress: number, heat: number, strike: number, combat: Combat) {
+    const armed = combat.pendingSlam
+    leftArm.rotation.z = armed ? -0.8 : -0.16
+    leftArm.position.y = armed ? 1.15 : 0.97 - 0.46 * strike
     leftArm.position.z = -0.3 * strike
+    fist(armed)
     const sweep = progress < 0.24 ? Math.sin(progress / 0.24 * Math.PI / 2) : (1 - progress) ** 2 / 0.76 ** 2
     arm.rotation.x = sweep * 1.25 - heat * 0.42
     staff.rotation.x = -sweep * 2.45
     staff.rotation.z = -sweep * 0.35
-    charge(progress, heat)
+    charge(progress, heat, combat.mark)
   }
   return { wizard, cast }
 }
@@ -315,12 +318,12 @@ export function createView(canvas: HTMLCanvasElement) {
     shadow.position.set(position.x, (floor?.surface ?? 0) + 0.025, position.z)
 
     const ray = aim(position, yaw, pitch)
-    const preview = placing ? targetRupture(ray.eye, ray.direction, arena) : undefined
+    const preview = placing ? aimRupture(combat, ray) : undefined
     const boltProgress = Math.max(0, 1 - combat.cooldown * step / bolt.cooldown)
     const sinceFire = fireball.cooldown - combat.fireballCooldown - fireball.windup
     const fireProgress = sinceFire < 0 ? 1 : sinceFire * step / 0.45
     const heat = combat.fireballIn ? 1 - combat.fireballIn / fireball.windup : 0
-    cast(Math.min(boltProgress, fireProgress), heat, strike)
+    cast(Math.min(boltProgress, fireProgress), heat, strike, combat)
     drawDummy(arena === practice ? combat.opponent : undefined, camera, position)
     const mark = combat.hazard && combat.hazard.age < rupture.delay ? combat.hazard.age / rupture.delay : 0
     wizards.forEach((draw, index) => draw(arena === practice ? undefined : combat.enemies[index], camera, position, mark))

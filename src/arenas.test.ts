@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { gauntlet, hunt, practice, type Arena, type Vector } from './arena'
-import { activeEnemies, canCast, createCombat, queueBolt, queueSlam, updateCombat } from './combat'
+import { activeEnemies, createCombat, queueBolt, queueSlam, updateCombat } from './combat'
 import { createPlayer, hoverTicks, simulate, step, targetBurst } from './movement'
 import { counterTicks, disableTicks, escapeCueTicks, windupTicks } from './opponents'
 
@@ -49,10 +49,11 @@ it('locks on to a suspended rune, casts, then drops after 750 ms', () => {
   queueBolt(combat)
   expect(updateCombat(combat, player, { eye, direction, yaw: 0 })).toBe(true)
   advance(hoverTicks - 1)
-  expect(canCast(player)).toBe(true)
+  expect(player.hover).toBe(1)
   advance(2)
   expect(player.position.y).toBeLessThan(anchor.y)
-  expect(canCast(player)).toBe(false)
+  queueBolt(combat)
+  expect(updateCombat(combat, player, { eye, direction, yaw: 0 })).toBe(true)
 })
 
 it('redirects immediately from a suspended anchor and takes no free third charge', () => {
@@ -73,7 +74,7 @@ it('keeps Slam armed until the first landing after a hover', () => {
   simulate(player, idle, [gauntlet.anchors[0]])
   advance(40)
   expect(player.hover).toBeGreaterThan(0)
-  queueSlam(combat, 0)
+  queueSlam(combat)
   advance(hoverTicks)
   expect(combat.shockwave).toBeUndefined()
   expect(player.velocity.y).toBeLessThan(0)
@@ -186,7 +187,7 @@ it('allows a close pursuer to interrupt a defense with Slam', () => {
   const { combat, player, advance } = session(hunt)
   player.position = { x: 2, y: 6, z: 6 }
   advance(20)
-  queueSlam(combat, 0)
+  queueSlam(combat)
   advance(counterTicks)
   expect(combat.opponent.health).toBe(76)
   expect(combat.playerHealth).toBe(100)

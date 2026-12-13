@@ -72,10 +72,16 @@ function motes(parent: THREE.Object3D, count: number) {
 export function staffMagic(tip: THREE.Object3D) {
   const glow = light(tip, halo, aqua, 0.6)
   const rune = light(tip, seal, aqua, 1)
+  const imprint = light(tip, seal, iris, 1)
   const wisps = motes(tip, 8)
   const ember = light(tip, halo, 0xff720a, 1)
   const sigil = light(tip, seal, 0xffca50, 1)
-  return (progress: number, heat: number) => {
+  return (progress: number, heat: number, mark: Combat['mark']) => {
+    const fade = mark ? Math.max(0, 1 - mark.age * step / 0.28) : 0
+    imprint.visible = fade > 0
+    imprint.material.opacity = fade
+    imprint.material.rotation = fade * 1.4
+    imprint.scale.setScalar(1.65 - fade * 0.95)
     ember.visible = sigil.visible = heat > 0
     ember.scale.setScalar(0.65 + heat * 1.1)
     sigil.scale.setScalar(1.7 - 0.9 * heat)
@@ -92,6 +98,21 @@ export function staffMagic(tip: THREE.Object3D) {
       spark.position.set(Math.sin(angle) * radius, Math.cos(angle) * radius, radius * Math.cos(i))
       spark.scale.setScalar(0.036 * Math.sin(progress * Math.PI))
     })
+  }
+}
+
+export function fistMagic(wizard: THREE.Object3D) {
+  const fist = new THREE.Group()
+  wizard.add(fist)
+  fist.position.set(-0.54, 0.94, 0)
+  const rune = light(fist, seal, gold, 0.72)
+  const glow = light(fist, halo, 0xffac38, 0.9)
+  return (armed: boolean) => {
+    fist.visible = armed
+    if (!armed) return
+    const t = performance.now() / 1000
+    rune.material.rotation = t * 2.4
+    glow.material.opacity = 0.8 + 0.2 * Math.sin(t * 12)
   }
 }
 
@@ -200,18 +221,34 @@ function ruptureMagic(scene: THREE.Scene, hostile = false) {
     edges[3].constant = surface.max.z
     field.position.copy(point)
     field.position.y += 0.035
-    const progress = mark ? Math.min(1, mark.age / rupture.delay) : 0
-    const lift = mark ? Math.max(0, (mark.age - rupture.delay) * step / 0.4) : 0
     field.scale.setScalar(rupture.radius)
-    disc.material.opacity = mark ? (0.25 + 0.4 * progress) * (1 - lift) : 0.28
-    rim.material.color.setHex(hostile ? 0xff7233 : mark ? 0xffa4ff : aqua)
+    disc.visible = !!mark
+    if (!mark) {
+      rim.material.color.setHex(0xd2aaff)
+      rim.material.opacity = 0.48
+      veil.material.color.copy(rim.material.color)
+      veil.material.opacity = 0.46
+      veil.scale.y = 0.027
+      veil.position.y = veil.scale.y / 2
+      glyph.scale.setScalar(0.22)
+      glyph.rotation.z = 0
+      glyph.material.opacity = 0.9
+      timer.visible = false
+      for (const spark of shards) spark.visible = false
+      return
+    }
+    const progress = Math.min(1, mark.age / rupture.delay)
+    const lift = Math.max(0, (mark.age - rupture.delay) * step / 0.4)
+    disc.material.opacity = (0.25 + 0.4 * progress) * (1 - lift)
+    rim.material.color.setHex(hostile ? 0xff7233 : 0xffa4ff)
     veil.material.color.copy(rim.material.color)
-    veil.material.opacity = (mark ? 0.54 : 0.38) * (1 - lift)
+    veil.material.opacity = 0.54 * (1 - lift)
     veil.scale.y = 0.105 + 0.08 * progress + lift * 0.45
     veil.position.y = veil.scale.y / 2
     rim.material.opacity = glyph.material.opacity = 1 - lift
+    glyph.scale.setScalar(1)
     glyph.rotation.z = progress * 1.6
-    timer.visible = !!mark && progress < 1
+    timer.visible = progress < 1
     timer.scale.setScalar(1 - progress)
     shards.forEach((spark, i) => {
       const angle = i * 2.4 + progress * 0.7
@@ -295,9 +332,14 @@ function fireMagic(scene: THREE.Scene) {
   }
 }
 
-function slamMagic(scene: THREE.Scene, color = 0xffdf8f) {
+function slamMagic(scene: THREE.Scene, hostile = false) {
   const wave = new THREE.Group()
   scene.add(wave)
+  const color = hostile ? 0xff483a : 0xffdf8f
+  const guard = new THREE.Mesh(new THREE.SphereGeometry(slam.radius, 36, 16),
+    new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide }))
+  guard.position.y = 0.86
+  wave.add(guard)
   const rim = new THREE.Mesh(new THREE.RingGeometry(0.91, 1, 80),
     new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide }))
   rim.rotation.x = -Math.PI / 2
@@ -313,6 +355,8 @@ function slamMagic(scene: THREE.Scene, color = 0xffdf8f) {
     const radius = slam.radius * (1 - (1 - t) ** 3)
     wave.position.copy(shockwave.point)
     wave.position.y += 0.04
+    guard.visible = !hostile && shockwave.age < slam.blockTicks
+    guard.material.opacity = 0.09 * (1 - shockwave.age / slam.blockTicks)
     rim.scale.setScalar(radius)
     trail.scale.setScalar(radius * 0.86)
     rim.material.opacity = 1 - t * t
@@ -325,13 +369,33 @@ function slamMagic(scene: THREE.Scene, color = 0xffdf8f) {
   }
 }
 
+function clashMagic(scene: THREE.Scene) {
+  const flash = new THREE.Group()
+  scene.add(flash)
+  const rune = light(flash, seal, gold, 1)
+  const glow = light(flash, halo, 0xfff0cf, 2.5)
+  return (clash: Combat['clash']) => {
+    flash.visible = !!clash
+    if (!clash) return
+    flash.position.copy(clash.point)
+    const fade = 1 - clash.age * step / impactDuration
+    const color = clash.kind === 'Fireball incoming' ? 0xff653b : clash.kind === 'Blocked' ? gold : aqua
+    rune.material.color.setHex(color)
+    rune.material.opacity = fade
+    rune.material.rotation = fade * 1.5
+    rune.scale.setScalar(2.6 - 2 * fade ** 3)
+    glow.material.opacity = fade ** 2
+  }
+}
+
 export function spellEffects(scene: THREE.Scene, camera: THREE.Camera) {
   const drawRupture = ruptureMagic(scene)
   const drawHazard = ruptureMagic(scene, true)
-  const drawCounter = slamMagic(scene, 0xff483a)
+  const drawCounter = slamMagic(scene, true)
   const drawEscape = escapeMagic(scene)
   const drawFire = fireMagic(scene)
   const drawSlam = slamMagic(scene)
+  const drawClash = clashMagic(scene)
   const orbs: Record<Projectile['kind'], ReturnType<typeof createOrb>[]> = { bolt: [], enemy: [], fireball: [], hostileFire: [] }
   const burst = new THREE.Group()
   scene.add(burst)
@@ -344,6 +408,7 @@ export function spellEffects(scene: THREE.Scene, camera: THREE.Camera) {
     drawCounter(combat.counter)
     drawFire(combat)
     drawSlam(combat.shockwave)
+    drawClash(combat.clash)
     for (const kind of ['bolt', 'enemy', 'fireball', 'hostileFire'] as const) {
       const pool = orbs[kind]
       let index = 0

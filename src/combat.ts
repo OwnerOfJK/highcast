@@ -1,13 +1,14 @@
 import { box, gauntlet, hunt, opponentBounds, practice, type Box, type Vector } from './arena'
 import { firstHit } from './collision'
 import { settings, step, type Player } from './movement'
-import { disableTicks, maxHealth, opponents, updateOpponents, type Enemy } from './opponents'
+import { advanceProjectiles, type Projectile } from './projectiles'
+import { disableTicks, interruptCast, maxHealth, opponents, updateOpponents, type Enemy } from './opponents'
 
 export { dummy, maxHealth, windupTicks } from './opponents'
 export const bolt = { speed: 28, damage: 18, cooldown: 0.45 }
 export const rupture = { radius: 3, damage: 24, height: 3.5, delay: Math.round(1 / step), cooldown: Math.round(5 / step) }
 export const fireball = { speed: 16, damage: 36, splash: 24, radius: 2.5, windup: Math.round(0.3 / step), cooldown: Math.round(3 / step) }
-export const slam = { radius: 3.5, damage: 24, push: 5, duration: Math.round(0.3 / step), cooldown: Math.round(3 / step) }
+export const slam = { radius: 3.5, damage: 24, push: 5, blockTicks: Math.round(0.15 / step), duration: Math.round(0.3 / step), cooldown: Math.round(3 / step) }
 export const impactDuration = 0.32
 export const damageFlashDuration = 0.35
 export const staffTip = { x: 0.51, y: 1.82, z: -0.18 }
@@ -15,8 +16,8 @@ export type Mode = 'Passive' | 'Attacking' | 'Mobile'
 const bufferTicks = Math.round(0.1 / step)
 
 type Aim = { eye: Vector; direction: Vector; yaw: number }
-export type Projectile = { position: Vector; velocity: Vector; age: number; kind: 'bolt' | 'enemy' | 'fireball' | 'hostileFire' }
-export type GroundTarget = { point: Vector; surface: Box }
+export type { Projectile } from './projectiles'
+export type GroundTarget = { point: Vector; surface: Box; snapped?: boolean }
 
 type Mark = { target: GroundTarget; age: number }
 type Wave = { point: Vector; age: number }
@@ -37,7 +38,7 @@ export function createCombat(mode: Mode = 'Attacking', arena = practice) {
     hitFlash: 0,
     cooldown: 0,
     buffered: 0,
-    pendingRupture: undefined as { target: GroundTarget; ticks: number } | undefined,
+    pendingRupture: undefined as GroundTarget | 'buffered' | undefined,
     mark: undefined as Mark | undefined,
     ruptureCooldown: 0,
     fireballBuffer: 0,
@@ -45,9 +46,11 @@ export function createCombat(mode: Mode = 'Attacking', arena = practice) {
     fireballCooldown: 0,
     explosion: undefined as Vector | undefined,
     explosionTime: 0,
-    pendingSlam: undefined as { ticks: number; yaw: number; armed: boolean } | undefined,
+    pendingSlam: false,
     slamCooldown: 0,
     shockwave: undefined as Wave | undefined,
+    interrupted: false,
+    clash: undefined as { point: Vector; kind: 'Clash' | 'Blocked' | 'Fireball incoming'; age: number } | undefined,
     bolts: [] as Projectile[],
     impact: undefined as Vector | undefined,
     impactTime: 0,
@@ -142,21 +145,33 @@ function fire(combat: Combat, position: Vector, { eye, direction, yaw }: Aim, ki
   combat.bolts.push({ kind, age: 0, position: origin, velocity: { x: x * scale, y: y * scale, z: z * scale } })
 }
 
-export function canCast(player: Player) {
-  return player.grounded || player.path.length > 0 || player.hover > 0
-}
-
-export function targetRupture(eye: Vector, direction: Vector, arena = practice): GroundTarget | undefined {
-  if (direction.y >= 0) return
+export function targetRupture(eye: Vector, direction: Vector, arena = practice, opponents: Vector[] = []): GroundTarget | undefined {
   const ray = { x: direction.x * 80, y: direction.y * 80, z: direction.z * 80 }
   const hit = firstHit(eye, ray, arena.solids)
-  if (hit?.axis !== 'y' || hit.surface !== hit.box.max.y) return
+  const bodies = opponents.map(opponentBounds)
+  const body = firstHit(eye, ray, bodies)
+  if (body && (!hit || body.time < hit.time)) {
+    const opponent = opponents[bodies.indexOf(body.box)]
+    const height = eye.y + ray.y * body.time - opponent.y
+    if (height >= 0.6) {
+      const origin = { ...opponent, y: opponent.y + 0.01 }
+      const floor = firstHit(origin, { x: 0, y: -arena.height, z: 0 }, arena.solids)
+      if (floor) return { point: { ...opponent, y: floor.surface }, surface: floor.box, snapped: true }
+    }
+  }
+  if (direction.y >= 0 || hit?.axis !== 'y' || hit.surface !== hit.box.max.y) return
   const point = { x: eye.x + ray.x * hit.time, y: hit.surface, z: eye.z + ray.z * hit.time }
   return { point, surface: hit.box }
 }
 
+export function aimRupture(combat: Combat, { eye, direction }: Aim) {
+  return targetRupture(eye, direction, combat.arena, activeEnemies(combat).map(enemy => enemy.position))
+}
+
 export function queueRupture(combat: Combat, target?: GroundTarget) {
-  if (target) combat.pendingRupture = { target, ticks: bufferTicks }
+  if (!target || combat.ruptureCooldown > bufferTicks || combat.pendingRupture) return false
+  combat.pendingRupture = combat.ruptureCooldown ? 'buffered' : target
+  return true
 }
 
 function withinWave(center: Vector, actor: Player, radius: number) {
@@ -178,7 +193,7 @@ function launchUp(target: Player) {
   target.velocity = { x: 0, y: speed, z: 0 }
 }
 
-function updateRupture(combat: Combat, player: Player) {
+function updateRupture(combat: Combat, player: Player, aim?: Aim) {
   combat.ruptureCooldown = Math.max(0, combat.ruptureCooldown - 1)
   const { mark, pendingRupture } = combat
   if (mark) {
@@ -197,12 +212,12 @@ function updateRupture(combat: Combat, player: Player) {
     }
     if ((mark.age - rupture.delay) * step >= 0.4) combat.mark = undefined
   }
-  if (!pendingRupture) return
-  if (!combat.ruptureCooldown && canCast(player)) {
-    combat.mark = { target: pendingRupture.target, age: 0 }
-    combat.ruptureCooldown = rupture.cooldown
-    combat.pendingRupture = undefined
-  } else if (--pendingRupture.ticks === 0) combat.pendingRupture = undefined
+  if (!pendingRupture || combat.ruptureCooldown) return
+  combat.pendingRupture = undefined
+  const target = pendingRupture === 'buffered' ? aim && aimRupture(combat, aim) : pendingRupture
+  if (!target) return
+  combat.mark = { target, age: 0 }
+  combat.ruptureCooldown = rupture.cooldown
 }
 
 export function queueFireball(combat: Combat) {
@@ -220,35 +235,31 @@ function updateFireball(combat: Combat, player: Player, aim?: Aim) {
   }
   if (!combat.fireballBuffer) return
   combat.fireballBuffer--
-  if (combat.fireballCooldown || !canCast(player)) return
+  if (combat.fireballCooldown) return
   combat.fireballBuffer = 0
   combat.fireballIn = fireball.windup
   combat.fireballCooldown = fireball.cooldown
 }
 
-export function queueSlam(combat: Combat, yaw: number) {
-  combat.pendingSlam = { ticks: bufferTicks, yaw, armed: false }
+export function queueSlam(combat: Combat) {
+  if (combat.pendingSlam || combat.slamCooldown > bufferTicks) return false
+  combat.pendingSlam = true
+  return true
 }
 
-function updateSlam(combat: Combat, player: Player) {
+function updateSlam(combat: Combat, player: Player, yaw: number) {
   combat.slamCooldown = Math.max(0, combat.slamCooldown - 1)
   if (combat.shockwave && ++combat.shockwave.age >= slam.duration) combat.shockwave = undefined
-  const { pendingSlam } = combat
-  if (!pendingSlam) return
-  if (!combat.slamCooldown && canCast(player)) pendingSlam.armed = true
-  if (!pendingSlam.armed) {
-    if (--pendingSlam.ticks === 0) combat.pendingSlam = undefined
-    return
-  }
-  if (!player.grounded) return
+  if (!combat.pendingSlam || combat.slamCooldown || !player.grounded) return
 
-  combat.pendingSlam = undefined
+  combat.pendingSlam = false
   combat.slamCooldown = slam.cooldown
   combat.shockwave = { point: { ...player.position }, age: 0 }
   for (const enemy of combat.enemies) {
     if (enemy.disabled || !withinWave(player.position, enemy, slam.radius)) continue
+    if (interruptCast(enemy)) combat.interrupted = true
     hitOpponent(combat, enemy, slam.damage)
-    if (combat.arena !== gauntlet) pushAway(enemy, player.position, pendingSlam.yaw)
+    if (combat.arena !== gauntlet) pushAway(enemy, player.position, yaw)
   }
 }
 
@@ -282,12 +293,6 @@ function updateDefenses(combat: Combat, player: Player) {
   }
 }
 
-function inside(point: Vector, bounds: Box) {
-  return point.x >= bounds.min.x && point.x <= bounds.max.x &&
-    point.y >= bounds.min.y && point.y <= bounds.max.y &&
-    point.z >= bounds.min.z && point.z <= bounds.max.z
-}
-
 function advanceBolts(combat: Combat, player: Player) {
   if (!combat.bolts.length) return
   const { x, y, z } = player.position
@@ -295,31 +300,25 @@ function advanceBolts(combat: Combat, player: Player) {
   const enemies = activeEnemies(combat)
   const bodies = enemies.map(enemy => opponentBounds(enemy.position))
   const { solids } = combat.arena
-  for (let i = combat.bolts.length - 1; i >= 0; i--) {
-    const shot = combat.bolts[i]
-    shot.age += step
-    const { position, velocity, kind } = shot
-    const hostile = kind === 'enemy' || kind === 'hostileFire'
-    const targets = hostile ? [wizard] : bodies
-    const delta = { x: velocity.x * step, y: velocity.y * step, z: velocity.z * step }
-    const overlap = targets.find(target => inside(position, target))
-    const hit = overlap ? { box: overlap, time: 0 } : firstHit(position, delta, [...solids, ...targets])
-    const time = hit?.time ?? 1
-    position.x += delta.x * time
-    position.y += delta.y * time
-    position.z += delta.z * time
-    if (!hit && shot.age < 5) continue
-    combat.bolts.splice(i, 1)
-    if (!hit) continue
-    if ('axis' in hit) position[hit.axis] = hit.surface
-    if (kind === 'hostileFire') {
-      if (!player.invulnerable && (hit.box === wizard || inBlast(position, player.position, solids))) hurtPlayer(combat, 25)
-    } else if (hit.box === wizard) {
+  const wave = combat.shockwave
+  const guard = wave && wave.age < slam.blockTicks
+    ? { center: { ...wave.point, y: wave.point.y + 0.9 }, radius: slam.radius }
+    : undefined
+  for (const contact of advanceProjectiles(combat.bolts, solids, wizard, bodies, guard)) {
+    const { point, shot } = contact
+    if (contact.kind !== 'Impact') {
+      const incoming = contact.kind === 'Clash' && contact.other.kind === 'hostileFire' && combat.bolts.includes(contact.other)
+      combat.clash = { point, kind: incoming ? 'Fireball incoming' : contact.kind, age: 0 }
+      continue
+    }
+    if (shot.kind === 'hostileFire') {
+      if (!player.invulnerable && (contact.surface === wizard || inBlast(point, player.position, solids))) hurtPlayer(combat, 25)
+    } else if (contact.surface === wizard) {
       if (player.invulnerable) continue
       hurtPlayer(combat, 15)
     }
-    const enemy = enemies[bodies.indexOf(hit.box)]
-    if (!enemy?.disabled) impact(combat, position, kind, enemy)
+    const enemy = enemies[bodies.indexOf(contact.surface)]
+    if (!enemy?.disabled) impact(combat, point, shot.kind, enemy)
   }
 }
 
@@ -341,17 +340,19 @@ function advanceCombat(combat: Combat, player: Player, aim?: Aim) {
   if (combat.arena === practice && combat.opponent.health === 0 && !combat.hitFlash) combat.opponent.health = maxHealth
 
   combat.damageFlash = Math.max(0, combat.damageFlash - step)
+  combat.interrupted = false
+  if (combat.clash && ++combat.clash.age * step >= impactDuration) combat.clash = undefined
+  updateSlam(combat, player, aim?.yaw ?? 0)
   advanceBolts(combat, player)
   if (!combat.playerHealth) return false
   updateDefenses(combat, player)
-  updateRupture(combat, player)
+  updateRupture(combat, player, aim)
   if (!combat.playerHealth) return false
   updateFireball(combat, player, aim)
-  updateSlam(combat, player)
 
   if (!combat.buffered) return false
   combat.buffered--
-  if (!canCast(player) || combat.cooldown || !aim) return false
+  if (combat.cooldown || !aim) return false
   combat.buffered = 0
   combat.cooldown = Math.round(bolt.cooldown / step)
   fire(combat, player.position, aim, 'bolt')
@@ -359,5 +360,7 @@ function advanceCombat(combat: Combat, player: Player, aim?: Aim) {
 }
 
 export function queueBolt(combat: Combat) {
+  if (combat.cooldown > bufferTicks || combat.buffered) return false
   combat.buffered = bufferTicks
+  return true
 }
