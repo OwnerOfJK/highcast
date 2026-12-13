@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { platforms, solids, walls, type Vector } from './arena'
+import { dummy, maxHealth, staffTip, type Combat } from './combat'
 import { expand, firstHit } from './collision'
 
 const cube = new THREE.BoxGeometry()
@@ -139,8 +140,63 @@ function buildWizard() {
   mesh(hat, new THREE.ConeGeometry(0.36, 0.66, 10), robe, 0, 0.35, 0)
   mesh(hat, new THREE.CylinderGeometry(0.3, 0.35, 0.08, 10), gold, 0, 0.1, 0)
   block(wizard, 0x995734, 0.51, 0.93, -0.18, 0.065, 1.55, 0.065)
-  mesh(wizard, new THREE.OctahedronGeometry(0.13), mint, 0.51, 1.82, -0.18, false).scale.y = 1.5
+  mesh(wizard, new THREE.OctahedronGeometry(0.13), mint, staffTip.x, staffTip.y, staffTip.z, false).scale.y = 1.5
   return wizard
+}
+
+function buildPracticeTarget(scene: THREE.Scene) {
+  const body = new THREE.Group()
+  body.position.copy(dummy)
+  scene.add(body)
+  const coral = 0xff6253
+  ring(body, 0.88, 0.055, coral, 0.02)
+  mesh(body, new THREE.CylinderGeometry(0.35, 0.58, 0.24, 8), 0x39263f, 0, 0.12, 0)
+  block(body, 0x703949, 0, 0.68, 0, 0.26, 1, 0.26)
+  const torso = mesh(body, new THREE.CylinderGeometry(0.55, 0.35, 0.85, 8), coral, 0, 1.18, 0, false)
+  mesh(body, new THREE.CylinderGeometry(0.58, 0.52, 0.14, 8), gold, 0, 1.55, 0)
+  const head = mesh(body, new THREE.IcosahedronGeometry(0.37, 1), coral, 0, 1.91, 0, false)
+  block(body, 0x361a40, 0, 1.94, 0.29, 0.52, 0.14, 0.15)
+  block(body, gold, 0, 1.94, 0.38, 0.28, 0.05, 0.03, false)
+  const bar = new THREE.Group()
+  body.add(bar)
+  bar.position.y = 2.7
+  block(bar, 0x1b102d, 0, 0, 0, 2.3, 0.22, 0.02, false)
+  const health = block(bar, coral, 0, 0, 0.02, 2.2, 0.13, 0.01, false)
+
+  const bolts: THREE.Group[] = []
+  const burst = mesh(scene, new THREE.IcosahedronGeometry(0.3, 0), mint, 0, 0, 0, false)
+  burst.material.transparent = true
+  burst.material.wireframe = true
+
+  return (combat: Combat, camera: THREE.Camera) => {
+    bar.quaternion.copy(camera.quaternion)
+    health.scale.x = 2.2 * combat.health / maxHealth
+    health.position.x = (health.scale.x - 2.2) / 2
+    const color = combat.hitFlash > 0 ? 0xfff4ce : coral
+    head.material.color.setHex(color)
+    torso.material.color.setHex(color)
+    while (bolts.length < combat.bolts.length) {
+      const shot = new THREE.Group()
+      scene.add(shot)
+      mesh(shot, new THREE.IcosahedronGeometry(0.14, 1), 0xffffff, 0, 0, 0, false)
+      const tail = mesh(shot, new THREE.OctahedronGeometry(0.16), mint, 0, 0, -0.44, false)
+      tail.scale.z = 3.8
+      bolts.push(shot)
+    }
+    bolts.forEach((shot, i) => {
+      const bolt = combat.bolts[i]
+      shot.visible = !!bolt
+      if (!bolt) return
+      shot.position.copy(bolt.position)
+      shot.lookAt(shot.position.clone().add(bolt.velocity))
+    })
+    burst.visible = combat.impactTime > 0
+    if (combat.impact) {
+      burst.position.copy(combat.impact)
+      burst.scale.setScalar(2 - combat.impactTime * 10)
+      burst.material.opacity = combat.impactTime / 0.16
+    }
+  }
 }
 
 export function createView(canvas: HTMLCanvasElement) {
@@ -168,6 +224,7 @@ export function createView(canvas: HTMLCanvasElement) {
       object.receiveShadow = true
     }
   })
+  const drawCombat = buildPracticeTarget(scene)
   const wizard = buildWizard()
   scene.add(wizard)
   const shadow = mesh(scene, new THREE.CircleGeometry(0.52, 32), 0x11112b, 0, 0, 0, false)
@@ -196,7 +253,7 @@ export function createView(canvas: HTMLCanvasElement) {
   let nextSpark = 0
   let flare = 0
 
-  function render(position: Vector, yaw: number, pitch: number, dashing: boolean, dt: number) {
+  function render(position: Vector, yaw: number, pitch: number, dashing: boolean, dt: number, combat: Combat) {
     flare = THREE.MathUtils.damp(flare, dashing ? 5 : 0, 22, dt)
     camera.fov = options.fov + flare
     camera.updateProjectionMatrix()
@@ -220,6 +277,7 @@ export function createView(canvas: HTMLCanvasElement) {
     shadow.position.set(position.x, (floor?.surface ?? 0) + 0.025, position.z)
 
     const ray = aim(position, yaw, pitch)
+    drawCombat(combat, camera)
     renderer.render(scene, camera)
     return ray
   }
@@ -240,7 +298,7 @@ export function createView(canvas: HTMLCanvasElement) {
     const fraction = obstruction?.time ?? 1
     camera.position.addScaledVector(offset, fraction)
     wizard.visible = fraction > 0.62
-    return { eye: camera.position, direction: camera.getWorldDirection(new THREE.Vector3()) }
+    return { eye: camera.position.clone(), direction: camera.getWorldDirection(new THREE.Vector3()), yaw }
   }
   return { render, aim, options, resize }
 }

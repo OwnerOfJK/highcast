@@ -106,3 +106,31 @@ output { top: 18vh; left: 3vw; font: 13px/1.6 monospace; white-space: pre; }
   outline-offset: 3px;
   box-shadow: 0 0 12px #58ffeb;
 }
+
+#bolt {
+  position: fixed;
+  bottom: calc(4vh + 36px);
+  left: 3vw;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 500;
+  pointer-events: none;
+  text-shadow: 0 2px 6px #15112b;
+}
+
+#bolt b, #hits {
+  color: var(--gold);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+}
+#hits { border-left: 1px solid #ffffff60; padding-left: 10px; color: white; }
+#crosshair.hit::after {
+  content: '';
+  position: absolute;
+  inset: -10px;
+  background: linear-gradient(45deg, transparent 47%, var(--gold) 48% 52%, transparent 53%),
+              linear-gradient(-45deg, transparent 47%, var(--gold) 48% 52%, transparent 53%);
+  mask: radial-gradient(transparent 10px, black 11px);
+}

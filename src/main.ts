@@ -1,6 +1,7 @@
 import GUI from 'lil-gui'
 import { starts, type Vector } from './arena'
 import { createPlayer, freeDash, settings, simulate, step, targetPlatform } from './movement'
+import { bolt, createCombat, queueBolt, updateCombat } from './combat'
 import { createView } from './scene'
 import './style.css'
 
@@ -10,29 +11,40 @@ const button = document.querySelector('button')!
 const charge = document.querySelector<HTMLElement>('#charge')!
 const crosshair = document.querySelector<HTMLElement>('#crosshair')!
 const status = charge.querySelector('b')!
+const boltStatus = document.querySelector<HTMLElement>('#bolt b')!
+const hits = document.querySelector<HTMLElement>('#hits')!
 const debug = document.querySelector('output')!
 const view = createView(canvas)
 const controls = { sensitivity: 0.002, debug: false }
 
 let start = starts[0]
 let player = createPlayer(start)
+let combat = createCombat()
 let previous = { ...player.position }
 let yaw = start.yaw
 let pitch = -0.12
 let launch: Vector[] | undefined
 const keys = new Set<string>()
 let playing = false
+let clickAim: ReturnType<typeof view.aim> | undefined
+
+function clearInput() {
+  keys.clear()
+  combat.buffered = 0
+  launch = undefined
+  clickAim = undefined
+}
 
 function reset() {
   player = createPlayer(start)
+  combat = createCombat()
   previous = { ...player.position }
   yaw = start.yaw
   pitch = -0.12
-  launch = undefined
-  keys.clear()
+  clearInput()
 }
 
-const gui = new GUI({ title: 'Tune movement' })
+const gui = new GUI({ title: 'Tune practice' })
 gui.add(settings, 'burst', 20, 75, 1).name('Burst speed')
 gui.add(settings, 'range', 8, 24, 0.5).name('Dash range')
 gui.add(settings, 'assist', 0, 3, 0.05).name('Edge assist (m)')
@@ -40,6 +52,8 @@ gui.add(settings, 'gravity', 10, 55, 1).name('Gravity')
 gui.add(settings, 'speed', 2, 12, 0.5).name('Ground speed')
 gui.add(view.options, 'distance', 2, 5, 0.1).name('Camera distance')
 gui.add(view.options, 'fov', 50, 95, 1).name('Field of view').onChange(view.resize)
+gui.add(bolt, 'speed', 15, 60, 1).name('Bolt speed')
+gui.add(bolt, 'cooldown', 0.1, 0.6, 0.05).name('Bolt cooldown')
 gui.add(controls, 'sensitivity', 0.0005, 0.005, 0.0001).name('Sensitivity')
 gui.add(controls, 'debug').name('Show stats')
 gui.add({ defaults: () => gui.reset() }, 'defaults').name('Restore defaults')
@@ -51,18 +65,22 @@ function enter() {
   })
 }
 
-canvas.onclick = button.onclick = enter
+button.onclick = enter
+canvas.onclick = () => {
+  if (!playing) enter()
+}
+document.addEventListener('mousedown', event => {
+  if (!playing || event.button !== 0) return
+  if (player.grounded && !combat.cooldown) clickAim = view.aim(player.position, yaw, pitch)
+  queueBolt(combat)
+})
 document.addEventListener('pointerlockchange', () => {
   playing = document.pointerLockElement === canvas
   prompt.hidden = playing
   gui.show(!playing)
-  keys.clear()
-  launch = undefined
+  clearInput()
 })
-window.addEventListener('blur', () => {
-  keys.clear()
-  launch = undefined
-})
+window.addEventListener('blur', clearInput)
 document.addEventListener('mousemove', event => {
   if (!playing) return
   yaw -= event.movementX * controls.sensitivity
@@ -110,7 +128,10 @@ function frame(now: number) {
   while (accumulator >= step) {
     Object.assign(previous, player.position)
     simulate(player, walk, launch)
+    const aim = combat.buffered && player.grounded ? clickAim ?? view.aim(player.position, yaw, pitch) : undefined
+    updateCombat(combat, player, aim)
     launch = undefined
+    clickAim = undefined
     accumulator -= step
   }
 
@@ -120,11 +141,16 @@ function frame(now: number) {
     x: previous.x + (position.x - previous.x) * alpha,
     y: previous.y + (position.y - previous.y) * alpha,
     z: previous.z + (position.z - previous.z) * alpha,
-  }, yaw, pitch, player.path.length > 0, dt)
+  }, yaw, pitch, player.path.length > 0, dt, combat)
 
   const assisted = ready && !!targetPlatform(position, eye, direction)
   crosshair.classList.toggle('assisted', assisted)
 
+  crosshair.classList.toggle('hit', combat.hitFlash > 0)
+  const boltLabel = combat.buffered ? 'Queued' : combat.cooldown ? 'Charging' : player.grounded ? 'Ready' : 'Airborne'
+  if (boltStatus.textContent !== boltLabel) boltStatus.textContent = boltLabel
+  const count = combat.hits + (combat.hits === 1 ? ' hit' : ' hits')
+  if (hits.textContent !== count) hits.textContent = count
   charge.classList.toggle('spent', !ready)
   const label = assisted ? 'Locked' : ready ? 'Ready' : 'Spent'
   if (status.textContent !== label) status.textContent = label
