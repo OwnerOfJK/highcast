@@ -1,0 +1,146 @@
+import GUI from 'lil-gui'
+import { starts, type Vector } from './arena'
+import { createPlayer, freeDash, settings, simulate, step, targetPlatform } from './movement'
+import { createView } from './scene'
+import './style.css'
+
+const canvas = document.querySelector('canvas')!
+const prompt = document.querySelector<HTMLElement>('#prompt')!
+const button = document.querySelector('button')!
+const charge = document.querySelector<HTMLElement>('#charge')!
+const crosshair = document.querySelector<HTMLElement>('#crosshair')!
+const status = charge.querySelector('b')!
+const debug = document.querySelector('output')!
+const view = createView(canvas)
+const controls = { sensitivity: 0.002, debug: false }
+
+let start = starts[0]
+let player = createPlayer(start)
+let previous = { ...player.position }
+let yaw = start.yaw
+let pitch = -0.12
+let launch: Vector[] | undefined
+const keys = new Set<string>()
+let playing = false
+
+function reset() {
+  player = createPlayer(start)
+  previous = { ...player.position }
+  yaw = start.yaw
+  pitch = -0.12
+  launch = undefined
+  keys.clear()
+}
+
+const gui = new GUI({ title: 'Tune movement' })
+gui.add(settings, 'burst', 20, 75, 1).name('Burst speed')
+gui.add(settings, 'range', 8, 24, 0.5).name('Dash range')
+gui.add(settings, 'assist', 0, 3, 0.05).name('Edge assist (m)')
+gui.add(settings, 'gravity', 10, 55, 1).name('Gravity')
+gui.add(settings, 'speed', 2, 12, 0.5).name('Ground speed')
+gui.add(view.options, 'distance', 2, 5, 0.1).name('Camera distance')
+gui.add(view.options, 'fov', 50, 95, 1).name('Field of view').onChange(view.resize)
+gui.add(controls, 'sensitivity', 0.0005, 0.005, 0.0001).name('Sensitivity')
+gui.add(controls, 'debug').name('Show stats')
+gui.add({ defaults: () => gui.reset() }, 'defaults').name('Restore defaults')
+gui.close()
+
+function enter() {
+  canvas.requestPointerLock()?.catch(() => {
+    button.textContent = 'Click to retry'
+  })
+}
+
+canvas.onclick = button.onclick = enter
+document.addEventListener('pointerlockchange', () => {
+  playing = document.pointerLockElement === canvas
+  prompt.hidden = playing
+  gui.show(!playing)
+  keys.clear()
+  launch = undefined
+})
+window.addEventListener('blur', () => {
+  keys.clear()
+  launch = undefined
+})
+document.addEventListener('mousemove', event => {
+  if (!playing) return
+  yaw -= event.movementX * controls.sensitivity
+  pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, pitch - event.movementY * controls.sensitivity))
+})
+window.addEventListener('keydown', event => {
+  if (!playing || event.repeat) return
+  keys.add(event.code)
+  if (event.code === 'Space') {
+    event.preventDefault()
+    if (player.ready && !launch) {
+      const { eye, direction } = view.aim(player.position, yaw, pitch)
+      launch = targetPlatform(player.position, eye, direction) ?? freeDash(player, direction)
+    }
+  }
+  if (event.code === 'KeyR') reset()
+  if (['Digit1', 'Digit2', 'Digit3'].includes(event.code)) {
+    start = starts[Number(event.code.at(-1)) - 1]
+    reset()
+  }
+})
+window.addEventListener('keyup', event => keys.delete(event.code))
+
+function walkDirection() {
+  const forward = Number(keys.has('KeyW')) - Number(keys.has('KeyS'))
+  const right = Number(keys.has('KeyD')) - Number(keys.has('KeyA'))
+  const length = Math.hypot(forward, right) || 1
+  return {
+    x: (right * Math.cos(yaw) - forward * Math.sin(yaw)) / length,
+    y: 0,
+    z: (-right * Math.sin(yaw) - forward * Math.cos(yaw)) / length,
+  }
+}
+
+let lastFrame = performance.now()
+let accumulator = 0
+let frames = 0
+let lastStats = lastFrame
+
+function frame(now: number) {
+  const dt = Math.min((now - lastFrame) / 1000, 0.1)
+  accumulator += dt
+  lastFrame = now
+  const walk = walkDirection()
+  while (accumulator >= step) {
+    Object.assign(previous, player.position)
+    simulate(player, walk, launch)
+    launch = undefined
+    accumulator -= step
+  }
+
+  const { position, velocity, ready } = player
+  const alpha = accumulator / step
+  const { eye, direction } = view.render({
+    x: previous.x + (position.x - previous.x) * alpha,
+    y: previous.y + (position.y - previous.y) * alpha,
+    z: previous.z + (position.z - previous.z) * alpha,
+  }, yaw, pitch, player.path.length > 0, dt)
+
+  const assisted = ready && !!targetPlatform(position, eye, direction)
+  crosshair.classList.toggle('assisted', assisted)
+
+  charge.classList.toggle('spent', !ready)
+  const label = assisted ? 'Locked' : ready ? 'Ready' : 'Spent'
+  if (status.textContent !== label) status.textContent = label
+  frames++
+  if (now - lastStats > 250) {
+    debug.hidden = !controls.debug
+    debug.textContent = [
+      Math.round(frames * 1000 / (now - lastStats)) + ' fps',
+      (pitch * 180 / Math.PI).toFixed(1) + '° aim',
+      position.y.toFixed(2) + ' m high',
+      Math.hypot(velocity.x, velocity.y, velocity.z).toFixed(1) + ' m/s',
+      player.grounded ? 'Grounded' : 'Airborne',
+    ].join('\n')
+    frames = 0
+    lastStats = now
+  }
+  requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)

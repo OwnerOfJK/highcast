@@ -1,0 +1,108 @@
+:root {
+  color: #fffaf0;
+  background: #16152d;
+  font: 14px system-ui, sans-serif;
+  user-select: none;
+  --gold: #ffda92;
+  --aqua: #9ffff3;
+}
+
+body { margin: 0; overflow: hidden; }
+canvas { display: block; cursor: crosshair; }
+header, #charge, #shortcuts, output, #prompt, #crosshair {
+  position: fixed;
+  pointer-events: none;
+  text-shadow: 0 2px 6px #15112b;
+}
+
+header {
+  left: 2.5vw;
+  top: 4vh;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font: 28px Georgia, serif;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+svg { color: var(--gold); filter: drop-shadow(0 1px 5px #18173880); }
+small { display: block; font: 600 10px system-ui; letter-spacing: 0.26em; margin-top: 3px; }
+#crosshair {
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid white;
+  border-radius: 100%;
+  background: radial-gradient(white 2px, transparent 2.5px);
+  filter: drop-shadow(0 1px 2px #15112b);
+}
+
+#charge, #shortcuts {
+  bottom: 4vh;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+
+#charge { left: 3vw; }
+#charge span {
+  width: 12px;
+  height: 12px;
+  background: var(--aqua);
+  outline: 1px solid var(--aqua);
+  outline-offset: 3px;
+  rotate: 45deg;
+  margin-right: 7px;
+  box-shadow: 0 0 14px #9ffff388;
+}
+#charge.spent span { background: transparent; box-shadow: none; }
+#charge b { font-size: 10px; text-transform: uppercase; letter-spacing: 0.16em; color: var(--aqua); }
+#shortcuts { right: 3vw; font-size: 12px; }
+#prompt {
+  left: 50%;
+  translate: -50% 0;
+  bottom: 12vh;
+  text-align: center;
+  white-space: nowrap;
+  font-size: 13px;
+}
+button {
+  background: #171931eb;
+  border: 1px solid var(--gold);
+  color: var(--gold);
+  padding: 14px 34px;
+  font: 600 12px system-ui;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  cursor: pointer;
+  pointer-events: auto;
+  margin-bottom: 18px;
+  box-shadow: 0 4px 24px #15112b66;
+}
+button:hover { background: #333552; }
+kbd {
+  border-radius: 4px;
+  background: #13152aab;
+  border: 1px solid #ffffff50;
+  padding: 3px 6px;
+  font: 12px monospace;
+}
+kbd:not(:first-child) { margin-left: 12px; }
+output { top: 18vh; left: 3vw; font: 13px/1.6 monospace; white-space: pre; }
+.lil-gui.root { --background-color: #171931eb; --title-background-color: #171931cc; --number-color: var(--aqua); }
+@media (max-width: 700px) {
+  #shortcuts { display: none; }
+  header { font-size: 18px; }
+}
+
+#crosshair.assisted {
+  border-color: var(--aqua);
+  background: radial-gradient(var(--aqua) 3px, transparent 3.5px);
+  outline: 2px solid var(--aqua);
+  outline-offset: 3px;
+  box-shadow: 0 0 12px #58ffeb;
+}
