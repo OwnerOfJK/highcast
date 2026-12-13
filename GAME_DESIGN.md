@@ -2,7 +2,7 @@
 
 The long-term goal is an online duel between two wizards in a compact, vertical arena. Players win openings by anticipating where their opponent will move, dodging attacks and choosing where to land.
 
-The prototype is a **solo browser playground**. Practice the kit against a dummy, survive attacks from three wizards or pursue a fleeing opponent. The tests should tell us when to move, which routes feel expressive and where spells create openings.
+The prototype is a **solo browser playground**. Practice the kit against a dummy, survive attacks from three wizards, pursue a fleeing opponent or duel another Battlemage. The tests should tell us when to move, which routes feel expressive and where spells create openings.
 
 ## What a fight should feel like
 
@@ -24,7 +24,7 @@ Use an over-the-shoulder third-person camera. The mouse controls the camera and 
 | M | Cycle between Attacking, Mobile and Passive practice |
 | T | Cycle the three Free Practice starting positions |
 | R | Restart the current run |
-| 1 / 2 / 3 | Enter Free Practice / The Gauntlet / The Hunt |
+| 1 / 2 / 3 / 4 | Enter Free Practice / The Gauntlet / The Hunt / The Duel |
 | Esc | Pause and release the cursor to tune settings |
 
 ## Movement
@@ -33,9 +33,9 @@ Use an over-the-shoulder third-person camera. The mouse controls the camera and 
 
 An opponent burst normally stops 2.5 m short along the approach direction. On a narrow platform, land closer or to one side to keep both feet on the platform, leaving at least 1.25 m of separation. A route can rise early to clear a lower pillar. The destination stays fixed if the opponent moves. The camera and spell aim remain under player control throughout the burst. Propulsion travels at 32.5125 m/s. Any visible platform with a clear route is in range. Opponent targeting and the route to the landing are limited to 26 m.
 
-Aim at a new target and press Space again during a burst to redirect immediately. Playtesting starts with unlimited bursts. Turn off **Unlimited bursts** in **Tune practice** to practice with two charges. Charges refill one at a time, every 3 seconds. Spending the second charge preserves progress on the first. The two diamonds show the available charges and their recovery.
+Aim at a new target and press Space again during a burst to redirect immediately. In **The Duel**, both wizards have two charges. Each takes 3 seconds to refill, one at a time. Spending the second preserves progress on the first. The mint diamonds show your charges and the red diamonds show your rival’s. Modes 1–3 start with unlimited bursts. Turn off **Unlimited bursts** in **Tune practice** to practice with two charges there too.
 
-In the Gauntlet and the Hunt, mint edges mark permanent landings. A violet lock targets a **floating rune**. On arrival you can aim, cast or redirect for 0.75 s before you fall. Ground Slam stays armed until you land.
+In the cathedral and observatory, mint edges mark permanent landings. A violet lock targets a **floating rune**. On arrival you can aim, cast or redirect for 0.75 s before you fall. Ground Slam stays armed until you land.
 
 **Rolling** moves 3.5 m in the chosen direction over 250 ms, with invulnerability for the first 150 ms. Rolls have a 750 ms cooldown and cost no Propulsion charges. You can aim, cast or start a burst during a roll.
 
@@ -57,7 +57,7 @@ Cast while running, rolling, bursting, hovering, rising or falling. Each press r
 
 ## Solo arenas
 
-Select an arena before entering or switch with 1–3 at any time. Esc pauses combat. R restarts immediately. Each run begins with 100 HP and has no time limit.
+Select a mode before entering or switch with 1–4 at any time. Esc pauses combat. R restarts immediately. Each run begins with 100 HP and has no time limit.
 
 ### 1 · Free Practice
 
@@ -77,6 +77,14 @@ The wizards stay where they land. Rupture can launch them and Slam can knock the
 
 Defeat a 100 HP runner inside a circular observatory. Follow its gold trail to intercept the next landing. The runner commits to a route 0.55 s before departure and leaves a delayed Rupture behind. When cornered it winds up a counter Slam for 0.45 s. Interrupt it, roll through it or burst away. Cut across the central ring, go underneath or use wall galleries to attack from above.
 
+### 4 · The Duel
+
+Fight a computer-controlled Battlemage in the same observatory. Both wizards have 100 HP, the same three spells, Propulsion and Roll. The first to reach zero HP loses. A simultaneous knockout is a draw.
+
+The rival leads its Bolts, commits its aim 0.25 s before release and sometimes misses. Change direction when the warning rune appears. Stop short of a predicted Rupture or take cover to force the rival to find a new angle.
+
+A red line and landing circle show where the rival plans to burst and Slam. It commits 0.45 s before departure. Move out, roll through the impact or interrupt it with your own Slam. A defensive block spends the same 3 s Slam cooldown, so baiting a block gives you an opening to close the gap.
+
 ## Playtest order
 
 Start with the camera, room, collision, gravity and one burst. Can you reliably land on a chosen pillar and look around in flight without drifting off course?
@@ -85,12 +93,13 @@ Start with the camera, room, collision, gravity and one burst. Can you reliably 
 2. **Redirect and evade.** Add incoming shots, health, rolling and the second charge. Can you dodge and redirect deliberately under pressure?
 3. **Combine spells.** Can you push the dummy into a pending eruption, hit it as it rises, or intercept a shot with a Bolt? When is it worth saving Slam for a block?
 4. **Compare arenas.** Which routes make you choose between taking cover, gaining height and closing distance? Can you read the next threat or escape in time to respond?
+5. **Duel a Battlemage.** Can you force the rival to spend a burst or its Slam, then punish it? Does saving your second charge for an escape feel worthwhile?
 
 Tune burst speed, opponent range, arrival distance, recharge time, dodge timing, spell damage and arena distances through play.
 
 ## Later milestones
 
-- Use Gauntlet and Hunt playtests to choose the sightlines, escape routes and elevation changes for a dedicated 1v1 arena.
+- Use Gauntlet, Hunt and Duel playtests to choose the sightlines, escape routes and elevation changes for a dedicated 1v1 arena.
 - Play online 1v1 on separate machines. Start both players with the same wizard and abilities. Add matchmaking, shared arena spawns and a countdown.
 - Once the Battlemage feels good, try a Pyromancer with Ember, Fireball, Flame Wall and Flame Dash, then a Stormcaller with Lightning Bolt, Chain Lightning, Vortex and Blink. Both keep Roll.
 - The future Pyromancer’s Fireball already supports free aim during a 0.3 s windup, 16 m/s travel, 36 direct damage or 24 splash damage within 2.5 m, and a 3 s cooldown. Playtest radial displacement when the Pyromancer becomes playable.

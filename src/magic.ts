@@ -166,13 +166,15 @@ function escapeMagic(scene: THREE.Scene) {
   trail.frustumCulled = false
   scene.add(trail)
   const danger = ring(scene, slam.radius, 0.1, 0xff4b37, 0)
-  return (enemy: Enemy) => {
-    danger.visible = enemy.counterIn > 0
-    danger.position.copy(enemy.position)
+  return (enemy: Enemy, duelist: Combat['duelist']) => {
+    danger.visible = enemy.counterIn > 0 || !!duelist?.armed
+    const path = duelist?.rush ?? enemy.escape ?? enemy.path
+    danger.position.copy(duelist ? path.at(-1) ?? enemy.position : enemy.position)
     danger.position.y += 0.05
-    const path = enemy.escape ?? enemy.path
-    marker.visible = trail.visible = enemy.role === 'Runner' && !!path.length
-    if (!marker.visible) return
+    marker.visible = enemy.role === 'Runner' && !!path.length
+    trail.visible = marker.visible || (!!duelist && !!path.length)
+    if (!trail.visible) return
+    trail.material.color.setHex(duelist ? 0xff6457 : gold)
     const end = path.at(-1)!
     marker.position.copy(end)
     points[0].copy(enemy.position).y += 1
@@ -348,14 +350,14 @@ function slamMagic(scene: THREE.Scene, hostile = false) {
   trail.position.y = 0.14
   wave.add(trail)
   const sparks = motes(wave, 24)
-  return (shockwave: Combat['shockwave']) => {
+  return (shockwave: Combat['shockwave'], guarding = true) => {
     wave.visible = !!shockwave
     if (!shockwave) return
     const t = shockwave.age / slam.duration
     const radius = slam.radius * (1 - (1 - t) ** 3)
     wave.position.copy(shockwave.point)
     wave.position.y += 0.04
-    guard.visible = !hostile && shockwave.age < slam.blockTicks
+    guard.visible = guarding && shockwave.age < slam.blockTicks
     guard.material.opacity = 0.09 * (1 - shockwave.age / slam.blockTicks)
     rim.scale.setScalar(radius)
     trail.scale.setScalar(radius * 0.86)
@@ -379,7 +381,8 @@ function clashMagic(scene: THREE.Scene) {
     if (!clash) return
     flash.position.copy(clash.point)
     const fade = 1 - clash.age * step / impactDuration
-    const color = clash.kind === 'Fireball incoming' ? 0xff653b : clash.kind === 'Blocked' ? gold : aqua
+    const hostile = clash.kind === 'Fireball incoming' || clash.kind === 'Rival blocked'
+    const color = hostile ? 0xff653b : clash.kind === 'Blocked' ? gold : aqua
     rune.material.color.setHex(color)
     rune.material.opacity = fade
     rune.material.rotation = fade * 1.5
@@ -404,8 +407,8 @@ export function spellEffects(scene: THREE.Scene, camera: THREE.Camera) {
   return (combat: Combat, preview?: GroundTarget) => {
     drawRupture(combat.mark, preview)
     drawHazard(combat.hazard)
-    drawEscape(combat.opponent)
-    drawCounter(combat.counter)
+    drawEscape(combat.opponent, combat.duelist)
+    drawCounter(combat.counter, !!combat.duelist)
     drawFire(combat)
     drawSlam(combat.shockwave)
     drawClash(combat.clash)

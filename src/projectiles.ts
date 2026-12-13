@@ -70,10 +70,11 @@ function clash(shot: Projectile, other: Projectile, solids: Box[]): Contact | un
   return { kind: 'Clash', time, point, shot, other }
 }
 
-export function advanceProjectiles(shots: Projectile[], solids: Box[], wizard: Box, enemies: Box[], guard?: Guard) {
+export function advanceProjectiles(shots: Projectile[], solids: Box[], wizard: Box, enemies: Box[], playerGuard?: Guard, rivalGuard?: Guard) {
   const contacts: Contact[] = []
   for (const shot of shots) {
-    if (guard && hostile(shot)) {
+    const guard = hostile(shot) ? playerGuard : rivalGuard
+    if (guard) {
       const hit = block(shot, guard, solids)
       if (hit) contacts.push(hit)
     }

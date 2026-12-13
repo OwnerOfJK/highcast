@@ -65,15 +65,18 @@ aside b, #hits, #warning {
 }
 #health i { display: block; height: 100%; background: #77f4cf; }
 #health b { font-size: 12px; color: white; }
-#charge span {
+#charge span, #rivalCharges span {
+  color: var(--aqua);
   width: 11px;
   height: 11px;
-  background: linear-gradient(0deg, var(--aqua) var(--fill), #171931cc var(--fill));
-  outline: 1px solid var(--aqua);
+  background: linear-gradient(0deg, currentColor var(--fill), #171931cc var(--fill));
+  outline: 1px solid currentColor;
   outline-offset: 1px;
   rotate: 45deg;
   margin: 0 2px;
 }
+#rivalCharges { display: flex; justify-content: center; gap: 6px; margin: 8px 0 2px; }
+#rivalCharges span { width: 8px; height: 8px; color: #ff9783; }
 #shortcuts { right: 3vw; font-size: 12px; }
 #shortcuts span, #bolt b { color: var(--gold); }
 #vignette { inset: 0; background: radial-gradient(transparent 35%, #f02b2180); opacity: 0; }
@@ -139,7 +142,7 @@ body:has(#defeat:not([hidden])) :is(#crosshair, aside, #round) { visibility: hid
   top: 50%;
   left: 50%;
   translate: -50% -50%;
-  width: min(568px, 85vw);
+  width: min(720px, 85vw);
   background: linear-gradient(140deg, #201e3af5, #101124ed);
   border: 1px solid #e6c5916b;
   box-shadow: 0 12px 64px #0f112a66;
@@ -149,9 +152,8 @@ body:has(#defeat:not([hidden])) :is(#crosshair, aside, #round) { visibility: hid
 }
 #prompt small { color: var(--gold); text-transform: uppercase; }
 #prompt div + div { margin-top: 13px; }
-nav { display: flex; gap: 8px; margin: 18px 0 12px; }
+nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 18px 0 12px; }
 nav label {
-  flex: 1;
   cursor: pointer;
   pointer-events: auto;
   border: 1px solid #b6b9ff33;
@@ -194,6 +196,8 @@ output { top: 18vh; left: 3vw; font: 13px/1.6 monospace; white-space: pre; }
 @media (max-width: 700px) {
   #shortcuts { display: none; }
   header { font-size: 18px; }
+  nav { grid-template-columns: repeat(2, 1fr); }
+  nav label { gap: 4px; padding: 8px 0; }
 }
 
 #crosshair.assisted { color: var(--aqua); }

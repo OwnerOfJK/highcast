@@ -43,6 +43,11 @@ export function warningSound() {
   tone(330, 660, 0.1, 0.45, 0.08)
 }
 
+export function duelCueSound() {
+  tone(233, 466, 0, 0.23, 0.12)
+  tone(349, 698, 0.025, 0.22, 0.07)
+}
+
 export function hurtSound() {
   tone(145, 44, 0, 0.35, 0.35)
   tone(180, 60, 0.02, 0.3, 0.18)

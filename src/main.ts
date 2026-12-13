@@ -1,14 +1,15 @@
 import GUI from 'lil-gui'
-import { arenas, gauntlet, hunt, practice, starts, type Arena, type Vector } from './arena'
-import { createPlayer, hoverTicks, rechargeTicks, rollTicks, settings, simulate, step, targetBurst } from './movement'
+import { arenas, duel, gauntlet, hunt, practice, starts, type Arena, type Vector } from './arena'
+import { createPlayer, hoverTicks, rechargeTicks, rollTicks, settings, simulate, step, targetBurst, type Player } from './movement'
 import {
   activeEnemies, aimRupture, bolt, createCombat, damageFlashDuration, fireball, maxHealth, queueBolt, queueRupture,
   queueSlam, rupture, slam, updateCombat, windupTicks, type GroundTarget, type Mode,
 } from './combat'
 import { createView } from './scene'
 import { counterTicks, escapeCueTicks } from './opponents'
+import { boltCueTicks } from './duel'
 import {
-  burstSound, castSound, clashSound, enableSound, eruptionSound, explosionSound, fireSound, hurtSound,
+  burstSound, castSound, clashSound, duelCueSound, enableSound, eruptionSound, explosionSound, fireSound, hurtSound,
   impactSound, markSound, queueSound, rollSound, slamSound, sound, unavailableSound, warningSound,
 } from './sound'
 import './style.css'
@@ -21,6 +22,8 @@ const hint = prompt.querySelector('p')!
 const title = document.querySelector('header small')!
 const round = document.querySelector<HTMLElement>('#round')!
 const objective = round.querySelector('small')!
+const rivalCharges = document.querySelector<HTMLElement>('#rivalCharges')!
+const rivalPips = rivalCharges.querySelectorAll('span')
 const bearing = document.querySelector<HTMLElement>('#bearing')!
 const hover = document.querySelector<HTMLElement>('#hover')!
 const charge = document.querySelector<HTMLElement>('#charge')!
@@ -73,9 +76,10 @@ function clearInput() {
 }
 
 function resetCharges() {
-  player.charges = controls.unlimited ? Infinity : 2
+  const unlimited = controls.unlimited && arena !== duel
+  player.charges = unlimited ? Infinity : 2
   player.recharge = 0
-  pips.forEach(pip => pip.hidden = controls.unlimited)
+  pips.forEach(pip => pip.hidden = unlimited)
 }
 
 function reset() {
@@ -95,7 +99,7 @@ function reset() {
 
 const gui = new GUI({ title: 'Tune practice' })
 const modeControl = gui.add(controls, 'mode', modes).name('Dummy').onChange(reset)
-gui.add(controls, 'unlimited').name('Unlimited bursts').onChange(resetCharges)
+const unlimitedControl = gui.add(controls, 'unlimited').name('Unlimited bursts').onChange(resetCharges)
 gui.add(settings, 'burst', 20, 75, 0.25).name('Burst speed')
 gui.add(settings, 'opponentRange', 8, 40, 0.5).name('Opponent range')
 gui.add(settings, 'assist', 0, 3, 0.05).name('Edge assist (m)')
@@ -119,11 +123,14 @@ function selectArena(next: Arena) {
   choices[arenas.indexOf(arena)].checked = true
   title.textContent = arena.name
   modeControl.show(arena === practice)
+  unlimitedControl.show(arena !== duel)
   modeLabel.parentElement!.hidden = arena !== practice
   round.hidden = arena === practice
+  rivalCharges.hidden = arena !== duel
   if (arena === practice) hint.textContent = 'M changes the dummy’s behavior. T cycles the three starting positions.'
   else if (arena === gauntlet) hint.textContent = 'Break sightlines. Violet runes suspend you for 0.75 s. Defeated wizards return after 4 s.'
-  else hint.textContent = 'Intercept the gold trail. Dodge red circles. Burst to violet runes for a 0.75 s hover.'
+  else if (arena === hunt) hint.textContent = 'Intercept the gold trail. Dodge red circles. Burst to violet runes for a 0.75 s hover.'
+  else hint.textContent = 'Both wizards have 100 HP and two bursts. Red diamonds show your rival’s charges.'
   reset()
 }
 
@@ -187,7 +194,7 @@ document.addEventListener('mousemove', event => {
 })
 window.addEventListener('keydown', event => {
   if (event.repeat || (!playing && event.target instanceof Node && gui.domElement.contains(event.target))) return
-  if (['Digit1', 'Digit2', 'Digit3'].includes(event.code)) return selectArena(arenas[Number(event.code.at(-1)) - 1])
+  if (['Digit1', 'Digit2', 'Digit3', 'Digit4'].includes(event.code)) return selectArena(arenas[Number(event.code.at(-1)) - 1])
   if (!playing) return
   if (event.code === 'KeyR') return reset()
   if (arena === practice && event.code === 'KeyM') return modeControl.setValue(modes[(modes.indexOf(controls.mode) + 1) % modes.length])
@@ -251,27 +258,41 @@ function showWarning(label: string, progress: number, source?: Vector, escape = 
   if (warningText.textContent !== label) warningText.textContent = label
 }
 
+function showCharges(actor: Player, diamonds: NodeListOf<HTMLSpanElement>) {
+  diamonds.forEach((pip, index) => {
+    const progress = index < actor.charges ? 1 : index === actor.charges ? actor.recharge / rechargeTicks : 0
+    pip.style.setProperty('--fill', progress * 100 + '%')
+  })
+}
+
 function showRound() {
-  const { result, opponent, hazard } = combat
+  const { result, opponent, hazard, duelist } = combat
+  const rival = arena === duel || arena === hunt
+  const healthLabel = opponent.role + ' · ' + opponent.health + ' HP'
   const active = playing && !result
   hover.hidden = !active || !player.hover
   if (player.hover) hover.style.setProperty('--progress', String(player.hover / hoverTicks))
   if (result && defeat.hidden && playing) {
     defeat.querySelector('strong')!.textContent = result === 'Captured' ? 'Runner defeated' : result
-    const detail = opponent.health ? 'Runner · ' + opponent.health + ' HP' : 'You · ' + combat.playerHealth + ' HP'
-    defeat.querySelector('div')!.textContent = arena === hunt ? detail : ''
+    const detail = opponent.health ? healthLabel : 'You · ' + combat.playerHealth + ' HP'
+    defeat.querySelector('div')!.textContent = rival ? detail : ''
   }
   defeat.hidden = !playing || !result
   if (arena !== practice) {
-    const goal = arena === hunt ? 'Runner · ' + opponent.health + ' HP' : 'Survive'
+    const goal = rival ? healthLabel : 'Survive'
     if (objective.textContent !== goal) objective.textContent = goal
   }
-  const angle = active && arena === hunt ? view.offscreenDirection(opponent.position) : undefined
+  if (duelist) showCharges(opponent, rivalPips)
+  const angle = active && rival ? view.offscreenDirection(opponent.position) : undefined
   bearing.hidden = angle === undefined
   if (angle !== undefined) bearing.style.rotate = angle + 'rad'
   warning.hidden = true
   if (!active) return
-  if (opponent.counterIn) return showWarning('Counter slam', 1 - opponent.counterIn / counterTicks, opponent.position)
+  if (duelist?.armed) return showWarning('Slam · dodge', 1, opponent.position)
+  if (opponent.counterIn) {
+    const label = duelist?.rush ? 'Incoming rush' : 'Counter slam'
+    return showWarning(label, 1 - opponent.counterIn / counterTicks, opponent.position)
+  }
   if (hazard && hazard.age < rupture.delay) {
     const { x, y, z } = hazard.target.point
     const here = player.position
@@ -281,7 +302,8 @@ function showRound() {
   }
   if (opponent.escape) return showWarning('Escaping', 1 - opponent.attackIn / escapeCueTicks, opponent.escape.at(-1), true)
   const enemy = combat.enemies.find(enemy => enemy.lockedAim)
-  if (enemy) showWarning(enemy.role === 'Pyromancer' ? 'Fireball' : 'Incoming bolt', 1 - enemy.attackIn / windupTicks, enemy.position)
+  const cue = duelist ? boltCueTicks : windupTicks
+  if (enemy) showWarning(enemy.role === 'Pyromancer' ? 'Fireball' : 'Incoming bolt', 1 - enemy.attackIn / cue, enemy.position)
 }
 
 function updateHud(eye: Vector, direction: Vector, preview?: GroundTarget) {
@@ -308,12 +330,9 @@ function updateHud(eye: Vector, direction: Vector, preview?: GroundTarget) {
   const count = combat.hits + (combat.hits === 1 ? ' hit' : ' hits')
   if (hits.textContent !== count) hits.textContent = count
   const lock = target?.kind ?? (charges ? 'Aim to lock' : 'Recharging')
-  const label = controls.unlimited ? '∞  ' + lock : lock
+  const label = charges === Infinity ? '∞  ' + lock : lock
   if (status.textContent !== label) status.textContent = label
-  pips.forEach((pip, index) => {
-    const progress = index < charges ? 1 : index === charges ? player.recharge / rechargeTicks : 0
-    pip.style.setProperty('--fill', progress * 100 + '%')
-  })
+  showCharges(player, pips)
   let rollLabel = player.grounded ? 'Ready' : 'Ground only'
   if (player.invulnerable) rollLabel = 'Evading'
   else if (player.rollCooldown) rollLabel = cooldownLabel(player.rollCooldown)
@@ -348,6 +367,7 @@ function frame(now: number) {
     const lastExplosion = combat.explosion
     const hitsBefore = combat.hits
     const healthBefore = combat.playerHealth
+    const rivalChargesBefore = combat.opponent.charges
     if (updateCombat(combat, player, aim)) castSound()
     if (combat.mark?.age === 0) markSound()
     else if (releaseRupture) {
@@ -363,7 +383,11 @@ function frame(now: number) {
       clashSound()
       showFeedback(clash ?? 'Interrupted')
     }
-    if (combat.enemies.some(enemy => enemy.lockedAim && enemy.attackIn === windupTicks)) warningSound()
+    if (combat.duelist) {
+      if (combat.opponent.lockedAim && combat.opponent.attackIn === boltCueTicks) duelCueSound()
+      if (combat.opponent.charges < rivalChargesBefore) burstSound()
+      if (combat.opponent.rollRemaining === rollTicks) rollSound()
+    } else if (combat.enemies.some(enemy => enemy.lockedAim && enemy.attackIn === windupTicks)) warningSound()
     if (combat.hazard?.age === 0 || combat.opponent.counterIn === counterTicks) warningSound()
     if (combat.opponent.escape && combat.opponent.attackIn === escapeCueTicks) markSound()
     if (combat.hazard?.age === rupture.delay) eruptionSound()

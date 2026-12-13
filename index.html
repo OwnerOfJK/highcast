@@ -19,11 +19,11 @@
     <div id="vignette"></div>
     <div id="crosshair"></div>
     <div id="feedback"></div>
-    <div id="round" hidden><small></small></div>
+    <div id="round" hidden><small></small><div id="rivalCharges" hidden><span></span><span></span></div></div>
     <div id="warning" hidden><em>↑</em> <span></span><i></i></div>
     <div id="bearing" hidden>↑</div>
     <div id="hover" hidden>Suspended<i></i></div>
-    <div id="defeat" hidden><strong></strong><div></div><small>R to retry · 1–3 to switch</small></div>
+    <div id="defeat" hidden><strong></strong><div></div><small>R to retry · 1–4 to switch</small></div>
     <aside>
       <div id="health"><span><i></i></span><b>100 HP</b></div>
       <div id="charge"><kbd>Space</kbd> Propulsion <span></span><span></span><b>Ready</b></div>
@@ -33,18 +33,19 @@
       <div id="rupture"><kbd>Q</kbd> Arcane Rupture <b>Ready</b></div>
     </aside>
     <div id="prompt">
-      <small>Battlemage · Solo arenas</small>
-      <nav aria-label="Choose arena">
+      <small>Battlemage · Solo modes</small>
+      <nav aria-label="Choose mode">
         <label><input type="radio" name="arena" checked><kbd>1</kbd> Free Practice <span>Train with a dummy</span></label>
         <label><input type="radio" name="arena"><kbd>2</kbd> The Gauntlet <span>Survive three wizards</span></label>
         <label><input type="radio" name="arena"><kbd>3</kbd> The Hunt <span>Defeat the runner</span></label>
+        <label><input type="radio" name="arena"><kbd>4</kbd> The Duel <span>Face a Battlemage</span></label>
       </nav>
       <p></p>
       <button>Click to enter</button>
       <div><kbd>LMB</kbd> Arcane Bolt <kbd>RMB</kbd> Ground Slam <kbd>Q</kbd> Arcane Rupture</div>
       <div><kbd>WASD</kbd> Move <kbd>Mouse</kbd> Aim <kbd>Space</kbd> Burst <kbd>Shift</kbd> Roll</div>
     </div>
-    <div id="shortcuts"><div><kbd>M</kbd> <span>Attacking</span> <kbd>T</kbd> Spawn</div><kbd>1–3</kbd> Arena <kbd>R</kbd> Reset <kbd>Esc</kbd> Pause</div>
+    <div id="shortcuts"><div><kbd>M</kbd> <span>Attacking</span> <kbd>T</kbd> Spawn</div><kbd>1–4</kbd> Mode <kbd>R</kbd> Reset <kbd>Esc</kbd> Pause</div>
     <output hidden></output>
     <script type="module" src="/src/main.ts"></script>
   </body>

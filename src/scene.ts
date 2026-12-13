@@ -1,8 +1,9 @@
 import * as THREE from 'three'
-import { arenas, gauntlet, hunt, platforms, practice, walls, type Arena, type Vector } from './arena'
+import { duel, gauntlet, hunt, platforms, practice, walls, type Arena, type Vector } from './arena'
 import { block, gold, mesh, mint, ring } from './shapes'
 import { buildCathedral, buildObservatory } from './architecture'
 import { counterTicks, disableTicks, type Enemy } from './opponents'
+import { boltCueTicks } from './duel'
 import { buildAnchors, fistMagic, spellEffects, staffMagic, warningRune } from './magic'
 import { rollTicks, step, type Player } from './movement'
 import { aimRupture, bolt, fireball, rupture, slam, windupTicks, maxHealth, staffTip, type Combat } from './combat'
@@ -156,8 +157,12 @@ function buildTarget(scene: THREE.Scene, dummy: boolean) {
   const warn = warningRune(body)
   scene.add(body)
   const coral = 0xff6253
+  const pivot = new THREE.Group()
+  const axis = new THREE.Vector3()
+  pivot.position.y = 1
+  body.add(pivot)
   const model = new THREE.Group()
-  body.add(model)
+  pivot.add(model)
   ring(body, 0.88, 0.055, coral, 0.02)
   const torso = mesh(model, new THREE.CylinderGeometry(0.55, 0.35, 0.85, 8), coral, 0, 1.18, 0, false)
   const head = mesh(model, new THREE.IcosahedronGeometry(0.37, 1), coral, 0, 1.91, 0, false)
@@ -181,7 +186,7 @@ function buildTarget(scene: THREE.Scene, dummy: boolean) {
   block(bar, 0x1b102d, 0, 0, 0, 2.3, 0.22, 0.02, false)
   const health = block(bar, coral, 0, 0, 0.02, 2.2, 0.13, 0.01, false)
 
-  const robes = { Dummy: coral, Arcane: 0xff6475, Pyromancer: 0xff9229, Earth: 0xffbd67, Runner: 0xff467d }
+  const robes = { Dummy: coral, Arcane: 0xff6475, Pyromancer: 0xff9229, Earth: 0xffbd67, Runner: 0xff467d, Battlemage: 0xff4b56 }
   return (enemy: Enemy | undefined, camera: THREE.Camera, player: Vector, marking = 0) => {
     body.visible = !!enemy
     if (!enemy) return
@@ -189,7 +194,13 @@ function buildTarget(scene: THREE.Scene, dummy: boolean) {
     model.visible = !enemy.disabled
     const aim = enemy.lockedAim ?? player
     body.rotation.y = Math.atan2(aim.x - body.position.x, aim.z - body.position.z)
-    const windup = enemy.lockedAim ? 1 - enemy.attackIn / windupTicks : 0
+    const roll = enemy.rollRemaining / rollTicks
+    model.scale.y = 1 - 0.32 * Math.sin(Math.PI * roll)
+    model.position.y = -model.scale.y
+    axis.set(enemy.rollDirection.z, 0, -enemy.rollDirection.x).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -body.rotation.y)
+    pivot.quaternion.setFromAxisAngle(axis, -2 * Math.PI * roll)
+    const cue = enemy.role === 'Battlemage' ? boltCueTicks : windupTicks
+    const windup = enemy.lockedAim ? 1 - enemy.attackIn / cue : 0
     const counter = enemy.counterIn ? 1 - enemy.counterIn / counterTicks : 0
     warn(enemy.disabled ? 0 : Math.max(windup, counter, enemy.role === 'Earth' ? marking : 0))
     bar.quaternion.copy(body.quaternion).invert().multiply(camera.quaternion)
@@ -214,7 +225,7 @@ export function createView(canvas: HTMLCanvasElement) {
   sun.position.set(-8, 14, 6)
   scene.add(sun)
   buildSky(scene)
-  const courts = arenas.map(arena => {
+  const courts = [practice, gauntlet, hunt].map(arena => {
     const group = new THREE.Group()
     group.visible = arena === practice
     scene.add(group)
@@ -225,6 +236,7 @@ export function createView(canvas: HTMLCanvasElement) {
   })
   let court = courts[0]
   function setArena(arena: Arena) {
+    if (arena === duel) arena = hunt
     if (court.arena === arena) return
     court.group.visible = false
     court = courts.find(court => court.arena === arena)!

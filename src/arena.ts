@@ -120,4 +120,10 @@ export const hunt = room({
   ],
 })
 
-export const arenas = [practice, gauntlet, hunt]
+export const duel = {
+  ...hunt,
+  name: 'The Duel',
+  start: { x: 0, y: 0, z: 12, yaw: 0.047, pitch: -0.043 },
+}
+
+export const arenas = [practice, gauntlet, hunt, duel]

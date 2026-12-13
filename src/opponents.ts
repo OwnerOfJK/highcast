@@ -1,7 +1,8 @@
-import { gauntlet, hunt, type Arena, type Vector } from './arena'
+import { duel, gauntlet, hunt, type Arena, type Vector } from './arena'
 import { firstHit } from './collision'
 import type { Combat } from './combat'
 import { advanceDash, createPlayer, landingPath, movePushed, step, type Player } from './movement'
+import { bolt, slam } from './spells'
 
 export const dummy = { x: 5.2, y: 0, z: -6.5 }
 export const maxHealth = 100
@@ -22,7 +23,7 @@ const exits = [
   { x: 14, y: 0, z: 0 }, { x: -14, y: 0, z: 0 }, { x: 0, y: 0, z: 0 },
 ]
 
-type Role = 'Dummy' | 'Arcane' | 'Pyromancer' | 'Earth' | 'Runner'
+type Role = 'Dummy' | 'Arcane' | 'Pyromancer' | 'Earth' | 'Runner' | 'Battlemage'
 
 function wizard(arena: Arena, role: Role, spawn: Vector, firstCast: number) {
   return {
@@ -52,6 +53,7 @@ export function opponents(arena: Arena) {
     wizard(arena, 'Earth', { x: 14, y: 9, z: -4 }, 3.2),
   ]
   if (arena === hunt) return [wizard(arena, 'Runner', exits[0], 1.8)]
+  if (arena === duel) return [wizard(arena, 'Battlemage', { x: 0, y: 0, z: -12 }, 1.1)]
   return [wizard(arena, 'Dummy', dummy, 2)]
 }
 
@@ -64,22 +66,28 @@ function markGround(combat: Combat, position: Vector) {
 }
 
 function nextShot(caster: Enemy) {
+  if (caster.role === 'Battlemage') return Math.round(bolt.cooldown / step)
   const seconds = caster.role === 'Pyromancer' ? 3.2 : caster.role === 'Arcane' ? 1.6 : 2
   return Math.round(seconds / step)
 }
 
-export function interruptCast(enemy: Enemy) {
+export function interruptCast(enemy: Enemy, duelist?: Combat['duelist']) {
+  let interrupted = false
   if (enemy.lockedAim) {
     enemy.lockedAim = undefined
     enemy.attackIn = nextShot(enemy)
-    return true
+    interrupted = true
   }
-  if (enemy.counterIn) {
+  if (enemy.counterIn || duelist?.armed) {
     enemy.counterIn = 0
-    enemy.counterCooldown = Math.round(3 / step)
-    return true
+    enemy.counterCooldown = slam.cooldown
+    if (duelist) {
+      duelist.armed = false
+      duelist.rush = undefined
+    }
+    interrupted = true
   }
-  return false
+  return interrupted
 }
 
 function shoot(combat: Combat, caster: Enemy, player: Player) {
