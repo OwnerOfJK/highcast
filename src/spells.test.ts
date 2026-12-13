@@ -44,10 +44,10 @@ it('erupts once after one second and allows a bolt follow-up on the airborne dum
   const { combat, aim, advance, mark } = practice()
   mark(dummy)
   advance(rupture.delay - 1)
-  expect(combat.health).toBe(maxHealth)
+  expect(combat.opponent.health).toBe(maxHealth)
   expect(rupture.delay * step).toBe(1)
   advance(1)
-  expect(combat.health).toBe(maxHealth - rupture.damage)
+  expect(combat.opponent.health).toBe(maxHealth - rupture.damage)
   expect(combat.opponent.grounded).toBe(false)
   advance(24)
   aim.eye.y = combat.opponent.position.y + 2
@@ -55,7 +55,7 @@ it('erupts once after one second and allows a bolt follow-up on the airborne dum
   advance(39)
   expect(combat.opponent.position.y).toBeCloseTo(3.5, 1)
   expect(combat.hits).toBe(2)
-  expect(combat.health).toBe(maxHealth - rupture.damage - bolt.damage)
+  expect(combat.opponent.health).toBe(maxHealth - rupture.damage - bolt.damage)
   advance(85)
   expect(combat.opponent.grounded).toBe(true)
   expect(combat.opponent.position).toEqual(dummy)
@@ -70,7 +70,7 @@ it('holds the mark in world space while both wizards can escape it', () => {
   expect(combat.mark?.target.point).toEqual(dummy)
   advance(rupture.delay)
   expect(combat.playerHealth).toBe(maxHealth)
-  expect(combat.health).toBe(maxHealth)
+  expect(combat.opponent.health).toBe(maxHealth)
 })
 
 it('can be placed mid-burst and catches the caster if they stay in the circle', () => {
@@ -105,11 +105,11 @@ it('aims Fireball at release and deals one direct hit after travel time', () => 
   const shot = combat.bolts[0]
   expect(shot.kind).toBe('fireball')
   expect(Math.hypot(shot.velocity.x, shot.velocity.y, shot.velocity.z)).toBeCloseTo(16)
-  expect(combat.health).toBe(maxHealth)
+  expect(combat.opponent.health).toBe(maxHealth)
   queueFireball(combat)
   advance(75)
   expect(combat.bolts).toHaveLength(0)
-  expect(combat.health).toBe(maxHealth - fireball.damage)
+  expect(combat.opponent.health).toBe(maxHealth - fireball.damage)
   expect(combat.hits).toBe(1)
 })
 
@@ -129,7 +129,7 @@ it('splashes nearby targets on a miss, respecting distance and cover', () => {
     combat.opponent.position = { x, y: 0, z: -6 }
     combat.bolts.push({ kind: 'fireball', position: { x: 3, y: 0.1, z: -6 }, velocity: { x: 0, y: -16, z: 0 }, age: 0 })
     advance(1)
-    expect(combat.health).toBe(maxHealth - damage)
+    expect(combat.opponent.health).toBe(maxHealth - damage)
   }
   const { combat, advance } = practice()
   combat.opponent.position = { x: 1.8, y: 0, z: 6.1 }
@@ -175,7 +175,7 @@ it('arms Slam in flight, then knocks the dummy five metres into a pending Ruptur
   advance(rupture.delay - 60 - slam.duration)
   expect(combat.opponent.velocity.y).toBeGreaterThan(0)
   expect(combat.hits).toBe(2)
-  expect(combat.health).toBe(maxHealth - slam.damage - rupture.damage)
+  expect(combat.opponent.health).toBe(maxHealth - slam.damage - rupture.damage)
 })
 
 it('uses the final landing after a redirect and pushes away from the caster', () => {

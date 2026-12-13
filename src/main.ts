@@ -1,11 +1,12 @@
 import GUI from 'lil-gui'
-import { starts, type Vector } from './arena'
-import { createPlayer, rechargeTicks, rollTicks, settings, simulate, step, targetBurst } from './movement'
+import { arenas, gauntlet, hunt, practice, starts, type Arena, type Vector } from './arena'
+import { createPlayer, hoverTicks, rechargeTicks, rollTicks, settings, simulate, step, targetBurst } from './movement'
 import {
-  bolt, canCast, createCombat, damageFlashDuration, fireball, maxHealth, queueBolt, queueFireball, queueRupture,
-  queueSlam, rupture, targetRupture, updateCombat, windupTicks, type Mode,
+  activeEnemies, bolt, canCast, createCombat, damageFlashDuration, fireball, maxHealth, queueBolt, queueFireball, queueRupture,
+  queueSlam, roundTicks, rupture, targetRupture, updateCombat, windupTicks, type Mode,
 } from './combat'
 import { createView } from './scene'
+import { counterTicks, escapeCueTicks } from './opponents'
 import {
   castSound, enableSound, eruptionSound, explosionSound, fireSound, hurtSound,
   impactSound, markSound, rollSound, slamSound, sound, warningSound,
@@ -14,7 +15,15 @@ import './style.css'
 
 const canvas = document.querySelector('canvas')!
 const prompt = document.querySelector<HTMLElement>('#prompt')!
-const button = document.querySelector('button')!
+const button = prompt.querySelector('button')!
+const choices = prompt.querySelectorAll<HTMLInputElement>('input')
+const hint = prompt.querySelector('p')!
+const title = document.querySelector('header small')!
+const round = document.querySelector<HTMLElement>('#round')!
+const timer = round.querySelector('time')!
+const objective = round.querySelector('small')!
+const bearing = document.querySelector<HTMLElement>('#bearing')!
+const hover = document.querySelector<HTMLElement>('#hover')!
 const charge = document.querySelector<HTMLElement>('#charge')!
 const crosshair = document.querySelector<HTMLElement>('#crosshair')!
 const status = charge.querySelector('b')!
@@ -28,6 +37,8 @@ const life = document.querySelector<HTMLElement>('#health i')!
 const rollStatus = document.querySelector<HTMLElement>('#roll b')!
 const pips = charge.querySelectorAll('span')
 const warning = document.querySelector<HTMLElement>('#warning')!
+const warningText = warning.querySelector('span')!
+const arrow = warning.querySelector('em')!
 const defeat = document.querySelector<HTMLElement>('#defeat')!
 const vignette = document.querySelector<HTMLElement>('#vignette')!
 const modeLabel = document.querySelector<HTMLElement>('#shortcuts span')!
@@ -36,13 +47,14 @@ const view = createView(canvas)
 const modes: Mode[] = ['Attacking', 'Mobile', 'Passive']
 const controls = { sensitivity: 0.002, debug: false, mode: modes[0], unlimited: true }
 
-let start = starts[0]
-let player = createPlayer(start)
+let arena = practice
+let spawn = 0
+let player = createPlayer(arena.start)
 let combat = createCombat(controls.mode)
 let previous = { ...player.position }
 let displayedPosition = { ...player.position }
-let yaw = start.yaw
-let pitch = -0.12
+let yaw = arena.start.yaw
+let pitch = arena.start.pitch
 let launch: Vector[] | undefined
 let roll: Vector | undefined
 const keys = new Set<string>()
@@ -68,18 +80,20 @@ function resetCharges() {
 }
 
 function reset() {
-  player = createPlayer(start)
+  const start = arena === practice ? starts[spawn] : arena.start
+  player = createPlayer(start, arena)
+  view.reset(arena)
   resetCharges()
-  combat = createCombat(controls.mode)
+  combat = createCombat(controls.mode, arena)
   previous = { ...player.position }
   displayedPosition = { ...player.position }
   accumulator = 0
   yaw = start.yaw
-  pitch = -0.12
+  pitch = arena.start.pitch
+  if (!playing) button.textContent = 'Click to enter'
   clearInput()
 }
 
-resetCharges()
 const gui = new GUI({ title: 'Tune practice' })
 const modeControl = gui.add(controls, 'mode', modes).name('Dummy').onChange(reset)
 gui.add(controls, 'unlimited').name('Unlimited bursts').onChange(resetCharges)
@@ -100,6 +114,25 @@ gui.add(controls, 'debug').name('Show stats')
 gui.add({ defaults: () => gui.reset() }, 'defaults').name('Restore defaults')
 gui.close()
 
+function selectArena(next: Arena) {
+  arena = next
+  spawn = 0
+  choices[arenas.indexOf(arena)].checked = true
+  title.textContent = arena.name
+  modeControl.show(arena === practice)
+  modeLabel.parentElement!.hidden = arena !== practice
+  round.hidden = arena === practice
+  if (arena === practice) hint.textContent = 'M changes the dummy’s behavior. T cycles the three starting positions.'
+  else if (arena === gauntlet) hint.textContent = 'Break sightlines. Violet runes suspend you for 0.75 s. Defeated wizards return after 4 s.'
+  else hint.textContent = 'Intercept the gold trail. Dodge red circles. Burst to violet runes for a 0.75 s hover.'
+  reset()
+}
+
+choices.forEach((choice, index) => {
+  choice.onchange = () => selectArena(arenas[index])
+})
+selectArena(practice)
+
 function enter() {
   enableSound()
   canvas.requestPointerLock()?.catch(() => {
@@ -112,32 +145,35 @@ canvas.onclick = () => {
   if (!playing) enter()
 }
 document.addEventListener('mousedown', event => {
-  if (!playing || !combat.playerHealth || event.button !== 0) return
+  if (!playing || combat.result || event.button !== 0) return
   if (canCast(player) && !combat.cooldown) clickAim = view.aim(displayedPosition, yaw, pitch)
   queueBolt(combat)
 })
 document.addEventListener('pointerlockchange', () => {
   playing = document.pointerLockElement === canvas
   prompt.hidden = playing
-  if (!playing) button.textContent = 'Click to resume'
+  if (!playing) button.textContent = combat.result ? 'Click to retry' : 'Click to resume'
+  else if (combat.result) reset()
   gui.show(!playing)
   clearInput()
 })
 window.addEventListener('blur', clearInput)
 document.addEventListener('mousemove', event => {
-  if (!playing) return
+  if (!playing || combat.result) return
   yaw -= event.movementX * controls.sensitivity
   pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, pitch - event.movementY * controls.sensitivity))
 })
 window.addEventListener('keydown', event => {
-  if (!playing || event.repeat) return
+  if (event.repeat || (!playing && event.target instanceof Node && gui.domElement.contains(event.target))) return
+  if (['Digit1', 'Digit2', 'Digit3'].includes(event.code)) return selectArena(arenas[Number(event.code.at(-1)) - 1])
+  if (!playing) return
   if (event.code === 'KeyR') return reset()
-  if (event.code === 'KeyM') return modeControl.setValue(modes[(modes.indexOf(controls.mode) + 1) % modes.length])
-  if (['Digit1', 'Digit2', 'Digit3'].includes(event.code)) {
-    start = starts[Number(event.code.at(-1)) - 1]
+  if (arena === practice && event.code === 'KeyM') return modeControl.setValue(modes[(modes.indexOf(controls.mode) + 1) % modes.length])
+  if (arena === practice && event.code === 'KeyT') {
+    spawn = (spawn + 1) % starts.length
     return reset()
   }
-  if (!combat.playerHealth) return
+  if (combat.result) return
   keys.add(event.code)
   if (event.code === 'KeyQ') queueFireball(combat)
   if (event.code === 'KeyF') queueSlam(combat, yaw)
@@ -149,17 +185,22 @@ window.addEventListener('keydown', event => {
     event.preventDefault()
     if (player.charges && !launch) {
       const { eye, direction } = view.aim(displayedPosition, yaw, pitch)
-      launch = targetBurst(player.position, eye, direction, combat.opponent.position)?.path
+      launch = burstLock(eye, direction)?.path
     }
   }
 })
 window.addEventListener('keyup', event => {
-  if (!keys.delete(event.code) || !playing || !combat.playerHealth) return
+  if (!keys.delete(event.code) || !playing || combat.result) return
   if (event.code === 'KeyE') {
     const { eye, direction } = view.aim(displayedPosition, yaw, pitch)
-    queueRupture(combat, targetRupture(eye, direction))
+    queueRupture(combat, targetRupture(eye, direction, arena))
   }
 })
+
+function burstLock(eye: Vector, direction: Vector) {
+  const targets = activeEnemies(combat).map(enemy => enemy.position)
+  return targetBurst(player.position, eye, direction, targets, arena)
+}
 
 function walkDirection() {
   const forward = Number(keys.has('KeyW')) - Number(keys.has('KeyS'))
@@ -176,10 +217,61 @@ function cooldownLabel(ticks: number) {
   return Math.ceil(ticks * step * 10) / 10 + ' s'
 }
 
+function directionTo(point: Vector) {
+  return Math.atan2(point.x - player.position.x, player.position.z - point.z) + yaw
+}
+
+function showWarning(label: string, progress: number, source?: Vector, escape = false) {
+  warning.hidden = false
+  warning.classList.toggle('escape', escape)
+  warning.style.setProperty('--progress', String(progress))
+  arrow.hidden = !source
+  if (source) arrow.style.rotate = directionTo(source) + 'rad'
+  if (warningText.textContent !== label) warningText.textContent = label
+}
+
+function showRound() {
+  const { result, ticksLeft, opponent, hazard } = combat
+  const active = playing && !result
+  hover.hidden = !active || !player.hover
+  if (player.hover) hover.style.setProperty('--progress', String(player.hover / hoverTicks))
+  if (result && defeat.hidden && playing) {
+    defeat.querySelector('strong')!.textContent = result === 'Captured' ? 'Runner defeated' : result
+    const elapsed = ((roundTicks - ticksLeft) * step).toFixed(1) + ' s'
+    const detail = arena === hunt && opponent.health ? 'Runner · ' + opponent.health + ' HP' : 'You · ' + combat.playerHealth + ' HP'
+    defeat.querySelector('div')!.textContent = arena === practice ? '' : elapsed + '  ·  ' + detail
+  }
+  defeat.hidden = !playing || !result
+  if (arena !== practice) {
+    const time = (Math.ceil(ticksLeft * step * 10) / 10).toFixed(1)
+    if (timer.textContent !== time) timer.textContent = time
+    round.classList.toggle('urgent', ticksLeft * step <= 5)
+    const goal = arena === hunt ? 'Runner · ' + opponent.health + ' HP' : 'Survive'
+    if (objective.textContent !== goal) objective.textContent = goal
+  }
+  const angle = active && arena === hunt ? view.offscreenDirection(opponent.position) : undefined
+  bearing.hidden = angle === undefined
+  if (angle !== undefined) bearing.style.rotate = angle + 'rad'
+  warning.hidden = true
+  if (!active) return
+  if (opponent.counterIn) return showWarning('Counter slam', 1 - opponent.counterIn / counterTicks, opponent.position)
+  if (hazard && hazard.age < rupture.delay) {
+    const { x, y, z } = hazard.target.point
+    const here = player.position
+    if (Math.hypot(x - here.x, z - here.z) < rupture.radius + 0.3 && Math.abs(y - here.y) < 1.8) {
+      return showWarning('Rupture · move', hazard.age / rupture.delay)
+    }
+  }
+  if (opponent.escape) return showWarning('Escaping', 1 - opponent.attackIn / escapeCueTicks, opponent.escape.at(-1), true)
+  const enemy = combat.enemies.find(enemy => enemy.lockedAim)
+  if (enemy) showWarning(enemy.role === 'Pyromancer' ? 'Fireball' : 'Incoming bolt', 1 - enemy.attackIn / windupTicks, enemy.position)
+}
+
 function updateHud(eye: Vector, direction: Vector, preview: boolean) {
   const { charges } = player
-  const target = charges ? targetBurst(player.position, eye, direction, combat.opponent.position) : undefined
+  const target = charges ? burstLock(eye, direction) : undefined
   crosshair.classList.toggle('assisted', target?.kind === 'platform')
+  crosshair.classList.toggle('anchor', target?.kind === 'anchor')
   crosshair.classList.toggle('opponent', target?.kind === 'opponent')
 
   crosshair.classList.toggle('hit', combat.hitFlash > 0)
@@ -196,7 +288,8 @@ function updateHud(eye: Vector, direction: Vector, preview: boolean) {
   if (fireballStatus.textContent !== fireLabel) fireballStatus.textContent = fireLabel
   let slamLabel = player.grounded ? 'Ready' : 'Airborne'
   if (combat.slamCooldown) slamLabel = cooldownLabel(combat.slamCooldown)
-  else if (player.path.length) slamLabel = combat.pendingSlam ? 'Armed' : 'On landing'
+  else if (combat.pendingSlam) slamLabel = 'Armed'
+  else if (player.path.length || player.hover) slamLabel = 'On landing'
   if (slamStatus.textContent !== slamLabel) slamStatus.textContent = slamLabel
   const count = combat.hits + (combat.hits === 1 ? ' hit' : ' hits')
   if (hits.textContent !== count) hits.textContent = count
@@ -216,9 +309,7 @@ function updateHud(eye: Vector, direction: Vector, preview: boolean) {
   if (health.textContent !== hp) health.textContent = hp
   life.style.width = combat.playerHealth / maxHealth * 100 + '%'
   vignette.style.opacity = String(combat.damageFlash / damageFlashDuration)
-  warning.hidden = !combat.lockedAim || !combat.playerHealth || !playing
-  warning.style.setProperty('--progress', String(1 - combat.attackIn / windupTicks))
-  defeat.hidden = !!combat.playerHealth || !playing
+  showRound()
 }
 
 let lastFrame = performance.now()
@@ -227,10 +318,10 @@ let lastStats = lastFrame
 
 function frame(now: number) {
   const dt = Math.min((now - lastFrame) / 1000, 0.1)
-  if (playing && combat.playerHealth) accumulator += dt
+  if (playing && !combat.result) accumulator += dt
   lastFrame = now
   const walk = walkDirection()
-  while (accumulator >= step && combat.playerHealth) {
+  while (playing && accumulator >= step && !combat.result) {
     Object.assign(previous, player.position)
     simulate(player, walk, launch, roll)
     if (player.rollRemaining === rollTicks) rollSound()
@@ -246,7 +337,11 @@ function frame(now: number) {
     if (combat.fireballIn === fireball.windup) fireSound()
     if (combat.explosion !== lastExplosion) explosionSound()
     if (combat.shockwave?.age === 0) slamSound()
-    if (combat.lockedAim && combat.attackIn === windupTicks) warningSound()
+    if (combat.enemies.some(enemy => enemy.lockedAim && enemy.attackIn === windupTicks)) warningSound()
+    if (combat.hazard?.age === 0 || combat.opponent.counterIn === counterTicks) warningSound()
+    if (combat.opponent.escape && combat.opponent.attackIn === escapeCueTicks) markSound()
+    if (combat.hazard?.age === rupture.delay) eruptionSound()
+    if (combat.counter?.age === 0) slamSound()
     if (combat.playerHealth < healthBefore) hurtSound()
     else if (combat.impact !== lastImpact) impactSound(combat.hits > hitsBefore)
     launch = undefined
@@ -255,7 +350,7 @@ function frame(now: number) {
     accumulator -= step
   }
 
-  if (!combat.playerHealth) accumulator = 0
+  if (combat.result) accumulator = 0
   const { position, velocity } = player
   const alpha = accumulator / step
   displayedPosition = {
@@ -263,7 +358,7 @@ function frame(now: number) {
     y: previous.y + (position.y - previous.y) * alpha,
     z: previous.z + (position.z - previous.z) * alpha,
   }
-  const placing = keys.has('KeyE') && !combat.ruptureCooldown && !!combat.playerHealth
+  const placing = keys.has('KeyE') && !combat.ruptureCooldown && !combat.result
   const { eye, direction, preview } = view.render(displayedPosition, yaw, pitch, player, dt, combat, placing)
 
   updateHud(eye, direction, !!preview)
@@ -275,7 +370,7 @@ function frame(now: number) {
       (pitch * 180 / Math.PI).toFixed(1) + '° aim',
       position.y.toFixed(2) + ' m high',
       Math.hypot(velocity.x, velocity.y, velocity.z).toFixed(1) + ' m/s',
-      player.path.length ? 'Bursting' : player.grounded ? 'Grounded' : 'Airborne',
+      player.path.length ? 'Bursting' : player.hover ? 'Suspended' : player.grounded ? 'Grounded' : 'Airborne',
     ].join('\n')
     frames = 0
     lastStats = now

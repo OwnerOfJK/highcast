@@ -2,7 +2,7 @@
 
 The long-term goal is an online duel between two wizards in a compact, vertical arena. Players win openings by anticipating where their opponent will move, dodging attacks and choosing where to land.
 
-The first prototype is a **solo browser playground**. One player controls a balanced wizard against a training dummy that can fire back and move between platforms. The first question is whether moving through the room feels good. The second is whether fighting gives you interesting reasons to move.
+The prototype is a **solo browser playground**. Practice the kit against a dummy, survive attacks from three wizards or pursue a fleeing opponent. The tests should tell us when to move, which routes feel expressive and where spells create openings.
 
 ## What a fight should feel like
 
@@ -16,15 +16,16 @@ Use an over-the-shoulder third-person camera. The mouse controls the camera and 
 | --- | --- |
 | WASD | Move on the ground |
 | Mouse | Look and aim |
-| Space | Burst to the targeted platform or opponent |
+| Space | Burst to the targeted ledge, opponent or floating rune |
 | Shift + movement direction | Roll on the ground |
 | Left click | Fire Arcane Bolt |
 | Hold E, then release | Preview and place Arcane Rupture |
 | Q | Cast Fireball |
 | F | Use Ground Slam or arm it during a burst |
 | M | Cycle between Attacking, Mobile and Passive practice |
-| R | Reset the current practice run |
-| 1–3 | Reset at a different starting position |
+| T | Cycle the three Free Practice starting positions |
+| R | Restart the current run |
+| 1 / 2 / 3 | Enter Free Practice / The Gauntlet / The Hunt |
 | Esc | Pause and release the cursor to tune settings |
 
 ## Movement
@@ -34,6 +35,8 @@ Use an over-the-shoulder third-person camera. The mouse controls the camera and 
 An opponent burst normally stops 2.5 m short along the approach direction. On a narrow platform, land closer or to one side to keep both feet on the platform, leaving at least 1.25 m of separation. A route can rise early to clear a lower pillar. The destination stays fixed if the opponent moves. The camera and spell aim remain under player control throughout the burst. Propulsion travels at 38.25 m/s. Any visible platform with a clear route is in range. Opponent targeting and the route to the landing are limited to 26 m.
 
 Aim at a new target and press Space again during a burst to redirect immediately. Playtesting starts with unlimited bursts. Turn off **Unlimited bursts** in **Tune practice** to practice with two charges. Charges refill one at a time, every 3 seconds. Spending the second charge preserves progress on the first. The two diamonds show the available charges and their recovery.
+
+In the two timed arenas, mint edges mark permanent landings. A violet lock targets a **floating rune**. On arrival you can aim, cast or redirect for 0.75 s before you fall. Ground Slam stays armed until you land.
 
 **Rolling** moves 3.5 m in the chosen direction over 250 ms, with invulnerability for the first 150 ms. Rolls have a 750 ms cooldown and cost no Propulsion charges. You can aim, cast or start a burst during a roll.
 
@@ -52,13 +55,27 @@ Neither projectile homes in. Both can be dodged or intercepted by cover. Rupture
 
 Each spell has its own cooldown. Ground Slam hits immediately on the ground. Press F during Propulsion to slam when you land, even if you redirect first. The shockwave respects cover and height differences. Walls stop the push, and a dummy pushed off a ledge falls to the floor.
 
-## Arena and practice
+## Solo arenas
 
-Build one compact room with open lanes for aerial movement, pillars that break sightlines and platforms at several heights. Give structures solid, landable tops. Include routes that take one well-aimed burst and others that reward spending the second charge. Keep the geometry simple so distances, edges and cover are easy to read.
+Select an arena before entering or switch with 1–3 at any time. Esc pauses the clock. R restarts immediately. Each run begins with 100 HP.
+
+### 1 · Free Practice
+
+The original training court has no time limit. Press T to cycle between the floor and two elevated starts.
 
 **Attacking** is the default. The stationary dummy fires every 2 seconds. It locks onto your position when the warning rune appears, 600 ms before release. Move out of the line of fire, roll through the bolt or take cover. Each bolt travels at 17 m/s and deals 15 damage. You start with 100 HP. Press R to retry immediately, including after defeat.
 
 **Mobile** adds a predictable route between platforms. The dummy moves after every second shot so you can practice chasing it or aiming at its next landing. In **Passive** mode the dummy moves only when a spell displaces it. Changing modes resets the run.
+
+### 2 · The Gauntlet
+
+Stay alive for 30 seconds in a cathedral. The nave leaves you exposed. Six pillars break sightlines, wall balconies flank the aisle and suspended chandeliers give you a way across it. Three stationary wizards attack from different heights. The ground wizard locks a bolt onto your position. The left balcony wizard leads your movement with splash damage. The right balcony wizard can mark the ground beneath you even behind cover. Watch the red circle and move before it erupts.
+
+Dealing 100 damage to a wizard silences it for four seconds. The wizards hold their ground against knockback. Their spells already in flight remain dangerous.
+
+### 3 · The Hunt
+
+Defeat a 100 HP runner in 30 seconds inside a circular observatory. Follow its gold trail to intercept the next landing. The runner commits to a route 0.55 s before departure and leaves a delayed Rupture behind. When cornered it winds up a counter Slam for 0.45 s. Interrupt it, roll through it or burst away. Cut across the central ring, go underneath or use wall galleries to attack from above.
 
 ## Playtest order
 
@@ -67,12 +84,13 @@ Start with the camera, room, collision, gravity and one burst. Can you reliably 
 1. **Attack on the move.** Burst toward the dummy, fire during the approach, or cast sideways on the way to a platform. Can you keep aiming through arrival?
 2. **Redirect and evade.** Add incoming shots, health, rolling and the second charge. Can you dodge and redirect deliberately under pressure?
 3. **Combine spells.** Add Rupture, then Fireball, then Ground Slam. Can you follow a knock-up with a bolt, predict a landing with Fireball or burst into close range and push the dummy into a pending eruption?
+4. **Compare arenas.** Which routes make you choose between taking cover, gaining height and closing distance? Can you read the next threat or escape in time to respond?
 
 Tune burst speed, opponent range, arrival distance, recharge time, dodge timing, spell damage and arena distances through play.
 
 ## Later milestones
 
-- Redesign the arena around the sightlines, escape routes and elevation changes that make solo combat interesting.
+- Use Gauntlet and Hunt playtests to choose the sightlines, escape routes and elevation changes for a dedicated 1v1 arena.
 - Play online 1v1 on separate machines. Start both players with the same wizard and abilities. Add matchmaking, shared arena spawns and a countdown.
 - Explore wizard profiles only after the shared kit feels good. A mobility specialist and a stronger grounded caster are possible variations on the balanced wizard.
 

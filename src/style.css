@@ -9,7 +9,7 @@
 
 body { margin: 0; overflow: hidden; }
 canvas { display: block; cursor: crosshair; }
-header, aside, #shortcuts, output, #prompt, #crosshair, #warning, #defeat, #vignette {
+header, aside, #shortcuts, output, #prompt, #crosshair, #warning, #defeat, #vignette, #round, #hover, #bearing {
   position: fixed;
   pointer-events: none;
   text-shadow: 0 2px 6px #15112b;
@@ -77,14 +77,37 @@ aside b, #hits, #warning {
 #shortcuts { right: 3vw; font-size: 12px; }
 #shortcuts span, #bolt b { color: var(--gold); }
 #vignette { inset: 0; background: radial-gradient(transparent 35%, #f02b2180); opacity: 0; }
-#warning, #defeat { left: 50%; translate: -50% -50%; text-align: center; }
+#warning, #defeat, #round, #hover, #bearing { left: 50%; translate: -50% -50%; text-align: center; }
 #warning {
-  top: 31%;
+  top: 24%;
   background: #3a1725e6;
   color: #ffceac;
   padding: 6px 12px;
 }
-#warning i {
+#round {
+  top: 9vh;
+  background: linear-gradient(90deg, transparent, #12122add 25% 75%, transparent);
+  padding: 5px 48px 9px;
+  min-width: 13em;
+  font-variant-numeric: tabular-nums;
+}
+#round time { font: 28px Georgia, serif; font-variant-numeric: tabular-nums; color: var(--gold); }
+#round.urgent time { color: #ff876f; }
+#round small { letter-spacing: 0.15em; text-transform: uppercase; }
+#warning em, #bearing { display: inline-block; font: bold 18px/1 system-ui; vertical-align: middle; }
+#warning.escape { background: #261b21ec; color: var(--gold); }
+#warning.escape i { background: var(--gold); }
+#bearing { top: 50%; transform: translateY(-30vh); color: var(--gold); background: #171931c9; padding: 5px; border-radius: 50%; }
+#hover {
+  top: 58%;
+  background: #261946cc;
+  color: #e6d5ff;
+  padding: 5px 12px;
+  letter-spacing: 0.12em;
+  font-size: 10px;
+  text-transform: uppercase;
+}
+#hover i, #warning i {
   position: absolute;
   bottom: 0;
   left: 0;
@@ -93,6 +116,7 @@ aside b, #hits, #warning {
   background: #ff7049;
   transform: scaleX(var(--progress));
 }
+#hover i { background: #c99cff; }
 #defeat {
   top: 50%;
   font: 32px Georgia, serif;
@@ -100,15 +124,41 @@ aside b, #hits, #warning {
   padding: 25px 55px;
   border: 1px solid var(--gold);
 }
+#defeat { z-index: 1; }
+#defeat div { font: 14px system-ui; margin-top: 8px; }
+body:has(#defeat:not([hidden])) :is(#crosshair, aside, #round) { visibility: hidden; }
 #defeat small { color: var(--gold); margin-top: 12px; }
 #prompt {
+  top: 50%;
   left: 50%;
-  translate: -50% 0;
-  bottom: max(14vh, 242px);
+  translate: -50% -50%;
+  width: min(568px, 85vw);
+  background: linear-gradient(140deg, #201e3af5, #101124ed);
+  border: 1px solid #e6c5916b;
+  box-shadow: 0 12px 64px #0f112a66;
   text-align: center;
-  white-space: nowrap;
   font-size: 13px;
+  padding: 22px;
 }
+#prompt small { color: var(--gold); text-transform: uppercase; }
+nav { display: flex; gap: 8px; margin: 18px 0 12px; }
+nav label {
+  flex: 1;
+  cursor: pointer;
+  pointer-events: auto;
+  border: 1px solid #b6b9ff33;
+  padding: 14px 0;
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  font: 18px Georgia, serif;
+}
+nav label:has(input:checked) { border-color: var(--gold); background: #ffcd7414; color: var(--gold); }
+nav label:hover, nav label:focus-within { background: #b6b9ff16; }
+nav input { position: absolute; opacity: 0; pointer-events: none; }
+nav span, #prompt p { color: #cacbe3; font: 12px system-ui; }
+#prompt p { margin: 12px 0 18px; }
+body:has(#prompt:not([hidden])) :is(#crosshair, aside, #shortcuts, #round) { visibility: hidden; }
 button {
   background: #171931eb;
   border: 1px solid var(--gold);
@@ -140,7 +190,8 @@ output { top: 18vh; left: 3vw; font: 13px/1.6 monospace; white-space: pre; }
 
 #crosshair.assisted { color: var(--aqua); }
 #crosshair.opponent { color: var(--gold); }
-#crosshair.assisted, #crosshair.opponent {
+#crosshair.anchor { color: #dbb2ff; }
+#crosshair.assisted, #crosshair.opponent, #crosshair.anchor {
   border-color: currentColor;
   background: radial-gradient(currentColor 3px, transparent 3.5px);
   outline: 2px solid currentColor;
@@ -148,6 +199,15 @@ output { top: 18vh; left: 3vw; font: 13px/1.6 monospace; white-space: pre; }
   box-shadow: 0 0 10px currentColor;
 }
 
+@media (max-height: 520px) {
+  header { top: 1vh; font-size: 16px; }
+  header svg { width: 30px; }
+  aside { scale: 0.78; transform-origin: bottom left; }
+  #round time { font-size: 22px; }
+  #prompt { padding: 12px; }
+  nav { margin: 8px 0; }
+}
+[hidden] { display: none !important; }
 #hits { border-left: 1px solid #ffffff60; padding-left: 10px; color: white; }
 #crosshair.hit::after {
   content: '';

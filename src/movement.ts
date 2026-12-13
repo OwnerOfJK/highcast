@@ -1,4 +1,4 @@
-import { opponentBounds, platforms, solids, type Box, type Vector } from './arena'
+import { opponentBounds, practice, type Arena, type Box, type Vector } from './arena'
 import { expand, firstHit, move } from './collision'
 
 export const step = 1 / 120
@@ -11,11 +11,13 @@ export const rollTicks = Math.round(0.25 / step)
 const rollSpeed = 3.5 / (rollTicks * step)
 const invulnerableTicks = Math.round(0.15 / step)
 const radius = 0.32
-const obstacles = solids.map(box => expand(box, radius, 0, 1.8))
-const platformMargins = platforms.map(platform => expand(platform, 0.75, 0.75, 0))
+export const hoverTicks = Math.round(0.75 / step)
 
-export function createPlayer({ x, y, z }: Vector) {
+export function createPlayer({ x, y, z }: Vector, arena = practice) {
   return {
+    arena,
+    hover: 0,
+    pushRemaining: 0,
     position: { x, y, z },
     velocity: { x: 0, y: 0, z: 0 },
     grounded: true,
@@ -51,13 +53,18 @@ function length(v: Vector) {
   return Math.hypot(v.x, v.y, v.z)
 }
 
-export function landingPath(start: Vector, end: Vector, maxDistance = Infinity) {
+export function landingPath(start: Vector, end: Vector, maxDistance = Infinity, obstacles = practice.obstacles) {
   const lower = start.y < end.y ? start : end
   const higher = start.y < end.y ? end : start
   const delta = difference(lower, higher)
-  const hit = firstHit(lower, delta, obstacles)
+  let hit = firstHit(lower, delta, obstacles)
   if (!hit) return length(delta) <= maxDistance ? [end] : undefined
   if (hit.box.max.y > higher.y) return
+  if (hit.axis === 'y') {
+    const side = { ...hit.box, min: { ...hit.box.min, y: -2 } }
+    hit = firstHit(lower, delta, [side])
+    if (!hit) return
+  }
 
   const lip = along(lower, delta, hit.time)
   lip[hit.axis] = hit.surface
@@ -77,7 +84,8 @@ function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value))
 }
 
-function approachOpponent(start: Vector, opponent: Vector) {
+function approachOpponent(start: Vector, opponent: Vector, arena: Arena) {
+  const { platforms, solids, obstacles } = arena
   const offset = difference(opponent, start)
   const horizontal = Math.hypot(offset.x, offset.z)
   if (!horizontal || length(offset) > settings.opponentRange) return
@@ -96,14 +104,15 @@ function approachOpponent(start: Vector, opponent: Vector) {
       z: clamp(z, min.z + radius, max.z - radius),
     }
     if (Math.hypot(end.x - opponent.x, end.z - opponent.z) < 1.25) return
-    const overlaps = obstacles.some(({ min, max }) =>
+    const overlaps = obstacles.some(({ min, max, innerRadius }) => innerRadius
+      ? Math.hypot(end.x, end.z) > innerRadius :
       end.x > min.x && end.x < max.x &&
       end.y > min.y && end.y < max.y &&
       end.z > min.z && end.z < max.z)
     if (overlaps) return
     const chest = { ...end, y: end.y + 1.1 }
     if (firstHit(chest, difference(end, opponent), solids)) return
-    return landingPath(start, end, settings.opponentRange)
+    return landingPath(start, end, settings.opponentRange, obstacles)
   }
 
   const heading = Math.atan2(offset.x, offset.z)
@@ -116,7 +125,7 @@ function approachOpponent(start: Vector, opponent: Vector) {
   }
 }
 
-function approachPlatform(start: Vector, { min, max }: Box, point: Vector) {
+function approachPlatform(start: Vector, { min, max }: Box, point: Vector, arena: Arena) {
   const onPlatform = start.y >= max.y &&
     start.x >= min.x - radius && start.x <= max.x + radius &&
     start.z >= min.z - radius && start.z <= max.z + radius
@@ -126,35 +135,53 @@ function approachPlatform(start: Vector, { min, max }: Box, point: Vector) {
     x: clamp(point.x, min.x + 1, max.x - 1),
     y: max.y,
     z: clamp(point.z, min.z + 1, max.z - 1),
-  })
+  }, Infinity, arena.obstacles)
 }
 
-type BurstTarget = { kind: 'platform' | 'opponent'; path: Vector[] }
+type BurstTarget = { kind: 'platform' | 'opponent' | 'anchor'; path: Vector[] }
 
-export function targetBurst(start: Vector, eye: Vector, direction: Vector, opponent: Vector): BurstTarget | undefined {
+export function targetBurst(start: Vector, eye: Vector, direction: Vector, targets: Vector | Vector[], arena = practice): BurstTarget | undefined {
+  const { platforms, solids, margins, anchors, anchorBounds } = arena
+  const opponents = Array.isArray(targets) ? targets : [targets]
   const ray = scaled(direction, 80)
-  const body = opponentBounds(opponent)
-  const hit = firstHit(eye, ray, [body, ...solids], { includeEdges: true })
+  const bodies = opponents.map(opponentBounds)
+  const hit = firstHit(eye, ray, [...bodies, ...solids], { includeEdges: true })
+  const direct = hit ? bodies.indexOf(hit.box) : -1
+  if (direct >= 0) {
+    const path = approachOpponent(start, opponents[direct], arena)
+    return path && { kind: 'opponent', path }
+  }
+
+  const rune = firstHit(eye, ray, anchorBounds)
+  if (rune && (!hit || rune.time < hit.time)) {
+    const anchor = anchors[anchorBounds.indexOf(rune.box)]
+    if (length(difference(start, anchor)) > 1.6) {
+      const path = landingPath(start, anchor, Infinity, arena.obstacles)
+      if (path) return { kind: 'anchor', path }
+    }
+  }
 
   if (hit && platforms.includes(hit.box)) {
     const point = along(eye, ray, hit.time)
     point[hit.axis] = hit.surface
-    const path = approachPlatform(start, hit.box, point)
+    const path = approachPlatform(start, hit.box, point, arena)
     if (path) return { kind: 'platform', path }
   }
 
-  const margin = expand(body, settings.tolerance, settings.tolerance, 0)
-  const near = firstHit(eye, ray, [margin])
-  const center = { ...opponent, y: opponent.y + 1.1 }
-  const nearOpponent = near && (!hit || near.time < hit.time) && !firstHit(eye, difference(eye, center), solids)
-  if (hit?.box === body || nearOpponent) {
-    const path = approachOpponent(start, opponent)
-    return path && { kind: 'opponent', path }
+  const assisted = bodies.map(body => expand(body, settings.tolerance, settings.tolerance, 0))
+  const near = firstHit(eye, ray, assisted)
+  if (near && (!hit || near.time < hit.time)) {
+    const opponent = opponents[assisted.indexOf(near.box)]
+    const center = { ...opponent, y: opponent.y + 1.1 }
+    if (!firstHit(eye, difference(eye, center), solids)) {
+      const path = approachOpponent(start, opponent, arena)
+      if (path) return { kind: 'opponent', path }
+    }
   }
 
-  const edge = firstHit(eye, ray, platformMargins, { includeEdges: true })
+  const edge = firstHit(eye, ray, margins, { includeEdges: true })
   if (!edge || (hit && hit.time <= edge.time)) return
-  const platform = platforms[platformMargins.indexOf(edge.box)]
+  const platform = platforms[margins.indexOf(edge.box)]
   if (platform === hit?.box) return
   const point = along(eye, ray, edge.time)
   const lip = {
@@ -164,7 +191,7 @@ export function targetBurst(start: Vector, eye: Vector, direction: Vector, oppon
   }
   const blocker = firstHit(eye, difference(eye, lip), solids)
   if (blocker && blocker.box !== platform) return
-  const path = approachPlatform(start, platform, point)
+  const path = approachPlatform(start, platform, point, arena)
   return path && { kind: 'platform', path }
 }
 
@@ -180,12 +207,14 @@ export function advanceDash(player: Player, speed: number) {
       player.grounded = false
       return
     }
-    Object.assign(position, path.shift())
+    const reached = path.shift()!
+    Object.assign(position, reached)
+    if (player.arena.anchors.includes(reached)) player.hover = hoverTicks
     remaining -= distance
   }
   if (!path.length) {
     velocity.x = velocity.y = velocity.z = 0
-    player.grounded = !!firstHit(position, down, obstacles)
+    player.grounded = !!firstHit(position, down, player.arena.obstacles)
   }
 }
 
@@ -206,6 +235,8 @@ export function simulate(player: Player, walk: Vector, launch?: Vector[], roll?:
 
   if (launch && player.charges > 0) {
     player.path = [...launch]
+    player.hover = 0
+    player.pushRemaining = 0
     player.charges--
     player.rollRemaining = 0
   }
@@ -213,6 +244,11 @@ export function simulate(player: Player, walk: Vector, launch?: Vector[], roll?:
     advanceDash(player, settings.burst)
     return
   }
+  if (player.hover > 0) {
+    player.hover--
+    return
+  }
+  if (player.pushRemaining) return movePushed(player, player.arena.obstacles)
 
   if (roll && (roll.x || roll.z) && player.grounded && !player.rollCooldown) {
     player.rollDirection = roll
@@ -228,5 +264,17 @@ export function simulate(player: Player, walk: Vector, launch?: Vector[], roll?:
     velocity.z = walk.z * settings.speed
   }
   velocity.y -= settings.gravity * step
+  player.grounded = move(player.position, velocity, step, player.arena.obstacles)
+}
+
+export function movePushed(player: Player, obstacles: Box[]) {
+  const { velocity } = player
+  velocity.y -= settings.gravity * step
   player.grounded = move(player.position, velocity, step, obstacles)
+  if (player.pushRemaining) {
+    const remaining = (player.pushRemaining - 1) / player.pushRemaining
+    velocity.x *= remaining
+    velocity.z *= remaining
+    player.pushRemaining--
+  }
 }

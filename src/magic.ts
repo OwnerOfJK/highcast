@@ -1,6 +1,9 @@
 import * as THREE from 'three'
 import { fireball, impactDuration, rupture, slam, type Combat, type GroundTarget, type Projectile } from './combat'
 import { step } from './movement'
+import { type Arena, type Vector } from './arena'
+import { type Enemy } from './opponents'
+import { gold, mesh, ring } from './shapes'
 
 const aqua = 0x53ffed
 const iris = 0xab89ff
@@ -105,7 +108,64 @@ export function warningRune(parent: THREE.Object3D) {
   }
 }
 
-function ruptureMagic(scene: THREE.Scene) {
+export function buildAnchors(parent: THREE.Group, arena: Arena) {
+  const anchors = arena.anchors.map(point => {
+    const rune = new THREE.Group()
+    parent.add(rune)
+    rune.position.copy(point)
+    rune.position.y += 0.8
+    const crystal = mesh(rune, new THREE.OctahedronGeometry(0.38), 0xead6ff, 0, 0, 0, false)
+    crystal.scale.y = 1.65
+    crystal.material.wireframe = true
+    light(rune, seal, iris, 2.35).material.opacity = 0.78
+    light(rune, halo, 0x9954ff, 2.25).material.opacity = 0.56
+    ring(rune, 0.85, 0.048, iris, -0.75)
+    return rune
+  })
+  return (position: Vector) => {
+    anchors.forEach(anchor => {
+      anchor.visible = anchor.position.distanceToSquared(position) > 3
+    })
+  }
+}
+
+function escapeMagic(scene: THREE.Scene) {
+  const marker = new THREE.Group()
+  scene.add(marker)
+  ring(marker, 1.2, 0.12, gold, 0.05)
+  ring(marker, 0.96, 0.035, gold, 0.05)
+  light(marker, seal, gold, 1.65).position.y = 1
+  const trail = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({
+    color: gold, dashSize: 0.42, gapSize: 0.28,
+  }))
+  const points = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
+  trail.geometry.setFromPoints(points)
+  const distances = new THREE.Float32BufferAttribute([0, 0, 0], 1)
+  trail.geometry.setAttribute('lineDistance', distances)
+  trail.frustumCulled = false
+  scene.add(trail)
+  const danger = ring(scene, slam.radius, 0.1, 0xff4b37, 0)
+  return (enemy: Enemy) => {
+    danger.visible = enemy.counterIn > 0
+    danger.position.copy(enemy.position)
+    danger.position.y += 0.05
+    const path = enemy.escape ?? enemy.path
+    marker.visible = trail.visible = enemy.role === 'Runner' && !!path.length
+    if (!marker.visible) return
+    const end = path.at(-1)!
+    marker.position.copy(end)
+    points[0].copy(enemy.position).y += 1
+    points[1].copy(path[0]).y += 1
+    points[2].copy(end).y += 1
+    trail.geometry.setFromPoints(points)
+    const first = points[0].distanceTo(points[1])
+    distances.setX(1, first)
+    distances.setX(2, first + points[1].distanceTo(points[2]))
+    distances.needsUpdate = true
+  }
+}
+
+function ruptureMagic(scene: THREE.Scene, hostile = false) {
   const field = new THREE.Group()
   scene.add(field)
   const edges = [
@@ -121,7 +181,7 @@ function ruptureMagic(scene: THREE.Scene) {
     field.add(mesh)
     return mesh
   }
-  const disc = layer(new THREE.CircleGeometry(1, 80), 0x7d29fa)
+  const disc = layer(new THREE.CircleGeometry(1, 80), hostile ? 0xf63018 : 0x7d29fa)
   const rim = layer(new THREE.RingGeometry(0.968, 1, 80), iris)
   const veil = layer(new THREE.CylinderGeometry(1, 1, 1, 80, 1, true), iris)
   veil.rotation.x = 0
@@ -144,7 +204,7 @@ function ruptureMagic(scene: THREE.Scene) {
     const lift = mark ? Math.max(0, (mark.age - rupture.delay) * step / 0.4) : 0
     field.scale.setScalar(rupture.radius)
     disc.material.opacity = mark ? (0.25 + 0.4 * progress) * (1 - lift) : 0.28
-    rim.material.color.setHex(mark ? 0xffa4ff : aqua)
+    rim.material.color.setHex(hostile ? 0xff7233 : mark ? 0xffa4ff : aqua)
     veil.material.color.copy(rim.material.color)
     veil.material.opacity = (mark ? 0.54 : 0.38) * (1 - lift)
     veil.scale.y = 0.105 + 0.08 * progress + lift * 0.45
@@ -174,13 +234,14 @@ function ruptureMagic(scene: THREE.Scene) {
 const projectileColors = {
   bolt: [aqua, iris],
   enemy: [0xff3814, 0xffad27],
+  hostileFire: [0xff2914, 0xff7740],
   fireball: [0xff860c, 0xffe953],
 }
 
 function createOrb(scene: THREE.Scene, camera: THREE.Camera, kind: Projectile['kind']) {
   const orb = new THREE.Group()
   scene.add(orb)
-  const fiery = kind === 'fireball'
+  const fiery = kind === 'fireball' || kind === 'hostileFire'
   const core = new THREE.Mesh(new THREE.SphereGeometry(0.19, 16, 12), new THREE.MeshBasicMaterial({ color: fiery ? 0xffdd66 : 0xf3ffff }))
   orb.add(core)
   const [primary, secondary] = projectileColors[kind]
@@ -234,11 +295,11 @@ function fireMagic(scene: THREE.Scene) {
   }
 }
 
-function slamMagic(scene: THREE.Scene) {
+function slamMagic(scene: THREE.Scene, color = 0xffdf8f) {
   const wave = new THREE.Group()
   scene.add(wave)
   const rim = new THREE.Mesh(new THREE.RingGeometry(0.91, 1, 80),
-    new THREE.MeshBasicMaterial({ color: 0xffdf8f, transparent: true, depthWrite: false, side: THREE.DoubleSide }))
+    new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide }))
   rim.rotation.x = -Math.PI / 2
   wave.add(rim)
   const trail = rim.clone()
@@ -266,18 +327,24 @@ function slamMagic(scene: THREE.Scene) {
 
 export function spellEffects(scene: THREE.Scene, camera: THREE.Camera) {
   const drawRupture = ruptureMagic(scene)
+  const drawHazard = ruptureMagic(scene, true)
+  const drawCounter = slamMagic(scene, 0xff483a)
+  const drawEscape = escapeMagic(scene)
   const drawFire = fireMagic(scene)
   const drawSlam = slamMagic(scene)
-  const orbs: Record<Projectile['kind'], ReturnType<typeof createOrb>[]> = { bolt: [], enemy: [], fireball: [] }
+  const orbs: Record<Projectile['kind'], ReturnType<typeof createOrb>[]> = { bolt: [], enemy: [], fireball: [], hostileFire: [] }
   const burst = new THREE.Group()
   scene.add(burst)
   const glow = light(burst, halo, aqua, 2.4)
   const sparks = motes(burst, 24)
   return (combat: Combat, preview?: GroundTarget) => {
     drawRupture(combat.mark, preview)
+    drawHazard(combat.hazard)
+    drawEscape(combat.opponent)
+    drawCounter(combat.counter)
     drawFire(combat)
     drawSlam(combat.shockwave)
-    for (const kind of ['bolt', 'enemy', 'fireball'] as const) {
+    for (const kind of ['bolt', 'enemy', 'fireball', 'hostileFire'] as const) {
       const pool = orbs[kind]
       let index = 0
       for (const shot of combat.bolts) {

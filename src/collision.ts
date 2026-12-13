@@ -3,6 +3,7 @@ import type { Box, Vector } from './arena'
 type Hit = { box: Box; time: number; axis: keyof Vector; surface: number }
 
 export function expand(box: Box, radius: number, below: number, above: number): Box {
+  if (box.innerRadius) return { ...box, innerRadius: box.innerRadius - radius }
   return {
     min: { x: box.min.x - radius, y: box.min.y - above, z: box.min.z - radius },
     max: { x: box.max.x + radius, y: box.max.y + below, z: box.max.z + radius },
@@ -10,6 +11,17 @@ export function expand(box: Box, radius: number, below: number, above: number): 
 }
 
 function intersect(start: Vector, delta: Vector, box: Box, includeEdges: boolean): Hit | undefined {
+  if (box.innerRadius) {
+    const r = box.innerRadius
+    if (Math.hypot(start.x + delta.x, start.z + delta.z) <= r) return
+    const a = delta.x ** 2 + delta.z ** 2
+    if (!a) return
+    const b = start.x * delta.x + start.z * delta.z
+    const c = start.x ** 2 + start.z ** 2 - r ** 2
+    const time = Math.max(0, (-b + Math.sqrt(Math.max(0, b * b - a * c))) / a)
+    if (time > 1) return
+    return { box, time, axis: 'x', surface: start.x + delta.x * time }
+  }
   let enter = -Infinity
   let exit = Infinity
   let axis: keyof Vector = 'y'
@@ -57,7 +69,17 @@ export function move(position: Vector, velocity: Vector, seconds: number, boxes:
     position.y += delta.y * time
     position.z += delta.z * time
     if (!hit) break
-
+    if (hit.box.innerRadius) {
+      const remaining = seconds * (1 - time)
+      if (remaining <= 0) break
+      const x = position.x + velocity.x * remaining
+      const z = position.z + velocity.z * remaining
+      const scale = (hit.box.innerRadius - 1e-8) / Math.hypot(x, z)
+      velocity.x = (x * scale - position.x) / remaining
+      velocity.z = (z * scale - position.z) / remaining
+      seconds = remaining
+      continue
+    }
     if (hit.axis === 'y' && velocity.y < 0) grounded = true
     position[hit.axis] = hit.surface
     velocity[hit.axis] = 0

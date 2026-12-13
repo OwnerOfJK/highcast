@@ -21,14 +21,14 @@ function practice(mode: Mode = 'Attacking') {
 it('warns for 600 ms, then releases every two seconds for 15 damage', () => {
   const { combat, advance } = practice()
   advance(167)
-  expect(combat.lockedAim).toBeUndefined()
+  expect(combat.opponent.lockedAim).toBeUndefined()
   advance(1)
-  expect(combat.lockedAim).toBeDefined()
+  expect(combat.opponent.lockedAim).toBeDefined()
   expect(windupTicks * step).toBeCloseTo(0.6)
   advance(71)
   expect(combat.bolts).toHaveLength(0)
   advance(1)
-  expect(combat.lockedAim).toBeUndefined()
+  expect(combat.opponent.lockedAim).toBeUndefined()
   expect(combat.bolts[0].kind).toBe('enemy')
   advance(160)
   expect(combat.playerHealth).toBe(85)
@@ -71,6 +71,18 @@ it('completes repeated mobile circuits with safe landings', () => {
     expect(combat.opponent.grounded).toBe(true)
   }
   expect(combat.opponent.position).toEqual(dummy)
+})
+
+it('clears the ledge with the full width of the moving dummy', () => {
+  const { combat, advance } = practice('Mobile')
+  advance(480)
+  const target = combat.opponent
+  const platform = target.arena.platforms[1]
+  while (target.position.y < platform.max.y && target.path.length) {
+    expect(target.position.z + 0.575).toBeLessThanOrEqual(platform.min.z)
+    advance(1)
+  }
+  expect(target.position.y).toBe(platform.max.y)
 })
 
 it('lets the player chase and hit the dummy on its new platform', () => {

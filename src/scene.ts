@@ -1,33 +1,12 @@
 import * as THREE from 'three'
-import { platforms, solids, walls, type Vector } from './arena'
-import { spellEffects, staffMagic, warningRune } from './magic'
+import { arenas, gauntlet, hunt, platforms, practice, walls, type Arena, type Vector } from './arena'
+import { block, gold, mesh, mint, ring } from './shapes'
+import { buildCathedral, buildObservatory } from './architecture'
+import { counterTicks, disableTicks, type Enemy } from './opponents'
+import { buildAnchors, spellEffects, staffMagic, warningRune } from './magic'
 import { rollTicks, step, type Player } from './movement'
-import { bolt, fireball, slam, windupTicks, maxHealth, staffTip, targetRupture, type Combat } from './combat'
-import { expand, firstHit } from './collision'
-
-const cube = new THREE.BoxGeometry()
-const gold = 0xffd185
-const mint = 0x7dfff1
-
-function mesh(parent: THREE.Object3D, geometry: THREE.BufferGeometry, color: number, x: number, y: number, z: number, lit = true) {
-  const material = lit ? new THREE.MeshStandardMaterial({ color, flatShading: true }) : new THREE.MeshBasicMaterial({ color })
-  const object = new THREE.Mesh(geometry, material)
-  object.position.set(x, y, z)
-  parent.add(object)
-  return object
-}
-
-function block(parent: THREE.Object3D, color: number, x: number, y: number, z: number, w: number, h: number, d: number, lit = true) {
-  const object = mesh(parent, cube, color, x, y, z, lit)
-  object.scale.set(w, h, d)
-  return object
-}
-
-function ring(parent: THREE.Object3D, radius: number, width: number, color: number, y: number) {
-  const circle = mesh(parent, new THREE.RingGeometry(radius - width, radius, 80), color, 0, y, 0, false)
-  circle.rotation.x = -Math.PI / 2
-  return circle
-}
+import { bolt, fireball, rupture, slam, windupTicks, maxHealth, staffTip, targetRupture, type Combat } from './combat'
+import { firstHit } from './collision'
 
 function markHeight(parent: THREE.Object3D, height: number, depth: number) {
   const canvas = document.createElement('canvas')
@@ -49,7 +28,7 @@ function markHeight(parent: THREE.Object3D, height: number, depth: number) {
   }
 }
 
-function buildCourt(scene: THREE.Scene) {
+function buildCourt(scene: THREE.Group) {
   block(scene, 0x404966, 0, -0.5, 0, 40, 1, 40)
   const grid = new THREE.GridHelper(40, 20, 0x8593b0, 0x5d6e91)
   grid.position.y = 0.005
@@ -169,34 +148,53 @@ function buildWizard() {
   return { wizard, cast }
 }
 
-function buildPracticeTarget(scene: THREE.Scene) {
+function buildTarget(scene: THREE.Scene, dummy: boolean) {
   const body = new THREE.Group()
   const warn = warningRune(body)
   scene.add(body)
   const coral = 0xff6253
+  const model = new THREE.Group()
+  body.add(model)
   ring(body, 0.88, 0.055, coral, 0.02)
-  mesh(body, new THREE.CylinderGeometry(0.35, 0.58, 0.24, 8), 0x39263f, 0, 0.12, 0)
-  block(body, 0x703949, 0, 0.68, 0, 0.26, 1, 0.26)
-  const torso = mesh(body, new THREE.CylinderGeometry(0.55, 0.35, 0.85, 8), coral, 0, 1.18, 0, false)
-  mesh(body, new THREE.CylinderGeometry(0.58, 0.52, 0.14, 8), gold, 0, 1.55, 0)
-  const head = mesh(body, new THREE.IcosahedronGeometry(0.37, 1), coral, 0, 1.91, 0, false)
-  block(body, 0x361a40, 0, 1.94, 0.29, 0.52, 0.14, 0.15)
-  block(body, gold, 0, 1.94, 0.38, 0.28, 0.05, 0.03, false)
+  const torso = mesh(model, new THREE.CylinderGeometry(0.55, 0.35, 0.85, 8), coral, 0, 1.18, 0, false)
+  const head = mesh(model, new THREE.IcosahedronGeometry(0.37, 1), coral, 0, 1.91, 0, false)
+  block(model, 0x361a40, 0, 1.94, 0.29, 0.52, 0.14, 0.15)
+  block(model, gold, 0, 1.94, 0.38, 0.28, 0.05, 0.03, false)
+  if (dummy) {
+    mesh(model, new THREE.CylinderGeometry(0.35, 0.58, 0.24, 8), 0x39263f, 0, 0.12, 0)
+    block(model, 0x703949, 0, 0.68, 0, 0.26, 1, 0.26)
+    mesh(model, new THREE.CylinderGeometry(0.58, 0.52, 0.14, 8), gold, 0, 1.55, 0)
+  } else {
+    mesh(model, new THREE.CylinderGeometry(0.36, 0.63, 1.05, 12), 0x332849, 0, 0.58, 0)
+    mesh(model, new THREE.CylinderGeometry(0.35, 0.72, 0.32, 10), 0x452248, 0, 1.48, 0)
+    for (const y of [0.12, 1.36]) mesh(model, new THREE.CylinderGeometry(0.64, 0.66, 0.064, 12), gold, 0, y, 0, false)
+    block(model, gold, -0.61, 1.13, 0.34, 0.07, 2.2, 0.07)
+    mesh(model, new THREE.OctahedronGeometry(0.19), coral, -0.61, 2.26, 0.34, false).scale.y = 1.6
+    mesh(model, new THREE.ConeGeometry(0.42, 0.6, 8), 0x452248, 0, 2.21, 0)
+  }
   const bar = new THREE.Group()
   body.add(bar)
   bar.position.y = 2.7
   block(bar, 0x1b102d, 0, 0, 0, 2.3, 0.22, 0.02, false)
   const health = block(bar, coral, 0, 0, 0.02, 2.2, 0.13, 0.01, false)
 
-  return (combat: Combat, camera: THREE.Camera, player: Vector) => {
-    body.position.copy(combat.opponent.position)
-    const aim = combat.lockedAim ?? player
+  const robes = { Dummy: coral, Arcane: 0xff6475, Pyromancer: 0xff9229, Earth: 0xffbd67, Runner: 0xff467d }
+  return (enemy: Enemy | undefined, camera: THREE.Camera, player: Vector, marking = 0) => {
+    body.visible = !!enemy
+    if (!enemy) return
+    body.position.copy(enemy.position)
+    model.visible = !enemy.disabled
+    const aim = enemy.lockedAim ?? player
     body.rotation.y = Math.atan2(aim.x - body.position.x, aim.z - body.position.z)
-    warn(combat.lockedAim ? 1 - combat.attackIn / windupTicks : 0)
+    const windup = enemy.lockedAim ? 1 - enemy.attackIn / windupTicks : 0
+    const counter = enemy.counterIn ? 1 - enemy.counterIn / counterTicks : 0
+    warn(enemy.disabled ? 0 : Math.max(windup, counter, enemy.role === 'Earth' ? marking : 0))
     bar.quaternion.copy(body.quaternion).invert().multiply(camera.quaternion)
-    health.scale.x = 2.2 * combat.health / maxHealth
+    const fraction = enemy.disabled ? 1 - enemy.disabled / disableTicks : enemy.health / maxHealth
+    health.scale.x = 2.2 * fraction
     health.position.x = (health.scale.x - 2.2) / 2
-    const color = combat.hitFlash > 0 ? 0xfff4ce : coral
+    health.material.color.setHex(enemy.disabled ? 0xb7afca : coral)
+    const color = enemy.hitFlash > 0 ? 0xfff4ce : robes[enemy.role]
     head.material.color.setHex(color)
     torso.material.color.setHex(color)
   }
@@ -213,7 +211,26 @@ export function createView(canvas: HTMLCanvasElement) {
   sun.position.set(-8, 14, 6)
   scene.add(sun)
   buildSky(scene)
-  buildCourt(scene)
+  const courts = arenas.map(arena => {
+    const group = new THREE.Group()
+    group.visible = arena === practice
+    scene.add(group)
+    if (arena === gauntlet) buildCathedral(group)
+    else if (arena === hunt) buildObservatory(group)
+    else buildCourt(group)
+    return { arena, group, drawAnchors: buildAnchors(group, arena) }
+  })
+  let court = courts[0]
+  function setArena(arena: Arena) {
+    if (court.arena === arena) return
+    court.group.visible = false
+    court = courts.find(court => court.arena === arena)!
+    court.group.visible = true
+    if (arena === practice) scene.fog = new THREE.FogExp2(0x9588bc, 0.018)
+    else if (arena === gauntlet) scene.fog = new THREE.FogExp2(0x8e627e, 0.013)
+    else scene.fog = new THREE.FogExp2(0x395583, 0.012)
+    renderer.shadowMap.needsUpdate = true
+  }
   renderer.shadowMap.enabled = true
   renderer.shadowMap.autoUpdate = false
   renderer.shadowMap.needsUpdate = true
@@ -228,7 +245,8 @@ export function createView(canvas: HTMLCanvasElement) {
       object.receiveShadow = true
     }
   })
-  const drawCombat = buildPracticeTarget(scene)
+  const drawDummy = buildTarget(scene, true)
+  const wizards = Array.from({ length: 3 }, () => buildTarget(scene, false))
   const drawSpells = spellEffects(scene, camera)
   const { wizard, cast } = buildWizard()
   const pivot = new THREE.Group()
@@ -242,7 +260,6 @@ export function createView(canvas: HTMLCanvasElement) {
   shadow.material.opacity = 0.6
   ring(shadow, 0.57, 0.04, gold, 0).rotation.x = 0
 
-  const cameraBounds = solids.map(box => expand(box, 0.14, 0.14, 0.14))
   const options = { distance: 4.1, fov: 70 }
   function resize() {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
@@ -263,6 +280,9 @@ export function createView(canvas: HTMLCanvasElement) {
   let flare = 0
 
   function render(position: Vector, yaw: number, pitch: number, player: Player, dt: number, combat: Combat, placing: boolean) {
+    const { arena } = player
+    setArena(arena)
+    court.drawAnchors(position)
     const dashing = player.path.length > 0
     flare = THREE.MathUtils.damp(flare, dashing ? 5 : 0, 22, dt)
     camera.fov = options.fov + flare
@@ -291,23 +311,26 @@ export function createView(canvas: HTMLCanvasElement) {
     axis.set(player.rollDirection.z, 0, -player.rollDirection.x)
     pivot.quaternion.setFromAxisAngle(axis, -2 * Math.PI * roll)
     wizard.rotation.y = yaw
-    const floor = firstHit(position, { x: 0, y: -20, z: 0 }, solids)
+    const floor = firstHit(position, { x: 0, y: -30, z: 0 }, arena.solids)
     shadow.position.set(position.x, (floor?.surface ?? 0) + 0.025, position.z)
 
     const ray = aim(position, yaw, pitch)
-    const preview = placing ? targetRupture(ray.eye, ray.direction) : undefined
+    const preview = placing ? targetRupture(ray.eye, ray.direction, arena) : undefined
     const boltProgress = Math.max(0, 1 - combat.cooldown * step / bolt.cooldown)
     const sinceFire = fireball.cooldown - combat.fireballCooldown - fireball.windup
     const fireProgress = sinceFire < 0 ? 1 : sinceFire * step / 0.45
     const heat = combat.fireballIn ? 1 - combat.fireballIn / fireball.windup : 0
     cast(Math.min(boltProgress, fireProgress), heat, strike)
-    drawCombat(combat, camera, position)
+    drawDummy(arena === practice ? combat.opponent : undefined, camera, position)
+    const mark = combat.hazard && combat.hazard.age < rupture.delay ? combat.hazard.age / rupture.delay : 0
+    wizards.forEach((draw, index) => draw(arena === practice ? undefined : combat.enemies[index], camera, position, mark))
     drawSpells(combat, preview)
     renderer.render(scene, camera)
     return { ...ray, preview }
   }
 
   function aim(position: Vector, yaw: number, pitch: number) {
+    const { cameraBounds } = court.arena
     camera.rotation.set(pitch, yaw, 0, 'YXZ')
     camera.position.copy(position)
     camera.position.y += 1.45
@@ -325,5 +348,19 @@ export function createView(canvas: HTMLCanvasElement) {
     wizard.visible = fraction > 0.62
     return { eye: camera.position.clone(), direction: camera.getWorldDirection(new THREE.Vector3()), yaw }
   }
-  return { render, aim, options, resize }
+  function offscreenDirection(point: Vector) {
+    const target = new THREE.Vector3(point.x, point.y + 1.1, point.z)
+    camera.worldToLocal(target)
+    const { x, y, z } = target
+    if (z > 0) return Math.atan2(x, -z)
+    const halfHeight = -z * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))
+    if (Math.abs(x) > halfHeight * camera.aspect || Math.abs(y) > halfHeight) return Math.atan2(x, y)
+  }
+
+  function reset(arena: Arena) {
+    setArena(arena)
+    for (const spark of sparks) spark.visible = false
+    flare = 0
+  }
+  return { render, aim, options, resize, reset, offscreenDirection }
 }

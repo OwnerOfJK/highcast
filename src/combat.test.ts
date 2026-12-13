@@ -22,7 +22,7 @@ it('travels from the staff and deals damage only on contact', () => {
   expect(combat.bolts[0].position.z).toBeCloseTo(2.83, 1)
   for (let i = 0; i < 40; i++) updateCombat(combat, player)
   expect(combat.hits).toBe(1)
-  expect(combat.health).toBe(maxHealth - bolt.damage)
+  expect(combat.opponent.health).toBe(maxHealth - bolt.damage)
   expect(combat.bolts).toHaveLength(0)
   expect(combat.hitFlash).toBeGreaterThan(0)
 })
@@ -103,7 +103,7 @@ it('restores dummy health after six hits without losing the practice count', () 
   }
   for (let i = 0; i < 60; i++) updateCombat(combat, player)
   expect(combat.hits).toBe(6)
-  expect(combat.health).toBe(maxHealth)
+  expect(combat.opponent.health).toBe(maxHealth)
 })
 
 it('casts sideways during a burst without redirecting the player or adding speed to the bolt', () => {
