@@ -1,9 +1,9 @@
 import GUI from 'lil-gui'
 import { starts, type Vector } from './arena'
-import { createPlayer, settings, simulate, step, targetBurst } from './movement'
-import { bolt, canCast, createCombat, dummy, queueBolt, updateCombat } from './combat'
+import { createPlayer, rechargeTicks, rollTicks, settings, simulate, step, targetBurst } from './movement'
+import { bolt, canCast, createCombat, damageFlashDuration, maxHealth, queueBolt, updateCombat, windupTicks, type Mode } from './combat'
 import { createView } from './scene'
-import { castSound, enableSound, impactSound, sound } from './sound'
+import { castSound, enableSound, hurtSound, impactSound, rollSound, sound, warningSound } from './sound'
 import './style.css'
 
 const canvas = document.querySelector('canvas')!
@@ -14,38 +14,54 @@ const crosshair = document.querySelector<HTMLElement>('#crosshair')!
 const status = charge.querySelector('b')!
 const boltStatus = document.querySelector<HTMLElement>('#bolt b')!
 const hits = document.querySelector<HTMLElement>('#hits')!
+const health = document.querySelector<HTMLElement>('#health b')!
+const life = document.querySelector<HTMLElement>('#health i')!
+const rollStatus = document.querySelector<HTMLElement>('#roll b')!
+const pips = charge.querySelectorAll('span')
+const warning = document.querySelector<HTMLElement>('#warning')!
+const defeat = document.querySelector<HTMLElement>('#defeat')!
+const vignette = document.querySelector<HTMLElement>('#vignette')!
+const modeLabel = document.querySelector<HTMLElement>('#shortcuts span')!
 const debug = document.querySelector('output')!
 const view = createView(canvas)
-const controls = { sensitivity: 0.002, debug: false }
+const modes: Mode[] = ['Attacking', 'Mobile', 'Passive']
+const controls = { sensitivity: 0.002, debug: false, mode: modes[0] }
 
 let start = starts[0]
 let player = createPlayer(start)
-let combat = createCombat()
+let combat = createCombat(controls.mode)
 let previous = { ...player.position }
+let displayedPosition = { ...player.position }
 let yaw = start.yaw
 let pitch = -0.12
 let launch: Vector[] | undefined
+let roll: Vector | undefined
 const keys = new Set<string>()
 let playing = false
 let clickAim: ReturnType<typeof view.aim> | undefined
+let accumulator = 0
 
 function clearInput() {
   keys.clear()
   combat.buffered = 0
   launch = undefined
+  roll = undefined
   clickAim = undefined
 }
 
 function reset() {
   player = createPlayer(start)
-  combat = createCombat()
+  combat = createCombat(controls.mode)
   previous = { ...player.position }
+  displayedPosition = { ...player.position }
+  accumulator = 0
   yaw = start.yaw
   pitch = -0.12
   clearInput()
 }
 
 const gui = new GUI({ title: 'Tune practice' })
+const modeControl = gui.add(controls, 'mode', modes).name('Dummy').onChange(reset)
 gui.add(settings, 'burst', 20, 75, 1).name('Burst speed')
 gui.add(settings, 'opponentRange', 8, 40, 0.5).name('Opponent range')
 gui.add(settings, 'assist', 0, 3, 0.05).name('Edge assist (m)')
@@ -75,13 +91,14 @@ canvas.onclick = () => {
   if (!playing) enter()
 }
 document.addEventListener('mousedown', event => {
-  if (!playing || event.button !== 0) return
-  if (canCast(player) && !combat.cooldown) clickAim = view.aim(player.position, yaw, pitch)
+  if (!playing || !combat.playerHealth || event.button !== 0) return
+  if (canCast(player) && !combat.cooldown) clickAim = view.aim(displayedPosition, yaw, pitch)
   queueBolt(combat)
 })
 document.addEventListener('pointerlockchange', () => {
   playing = document.pointerLockElement === canvas
   prompt.hidden = playing
+  if (!playing) button.textContent = 'Click to resume'
   gui.show(!playing)
   clearInput()
 })
@@ -93,18 +110,24 @@ document.addEventListener('mousemove', event => {
 })
 window.addEventListener('keydown', event => {
   if (!playing || event.repeat) return
-  keys.add(event.code)
-  if (event.code === 'Space') {
-    event.preventDefault()
-    if (player.ready && !launch) {
-      const { eye, direction } = view.aim(player.position, yaw, pitch)
-      launch = targetBurst(player.position, eye, direction, dummy)?.path
-    }
-  }
-  if (event.code === 'KeyR') reset()
+  if (event.code === 'KeyR') return reset()
+  if (event.code === 'KeyM') return modeControl.setValue(modes[(modes.indexOf(controls.mode) + 1) % modes.length])
   if (['Digit1', 'Digit2', 'Digit3'].includes(event.code)) {
     start = starts[Number(event.code.at(-1)) - 1]
-    reset()
+    return reset()
+  }
+  if (!combat.playerHealth) return
+  keys.add(event.code)
+  if (event.code === 'ShiftLeft' || event.code === 'ShiftRight' ||
+      (event.shiftKey && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(event.code))) {
+    roll = walkDirection()
+  }
+  if (event.code === 'Space') {
+    event.preventDefault()
+    if (player.charges && !launch) {
+      const { eye, direction } = view.aim(displayedPosition, yaw, pitch)
+      launch = targetBurst(player.position, eye, direction, combat.opponent.position)?.path
+    }
   }
 })
 window.addEventListener('keyup', event => keys.delete(event.code))
@@ -120,38 +143,9 @@ function walkDirection() {
   }
 }
 
-let lastFrame = performance.now()
-let accumulator = 0
-let frames = 0
-let lastStats = lastFrame
-
-function frame(now: number) {
-  const dt = Math.min((now - lastFrame) / 1000, 0.1)
-  accumulator += dt
-  lastFrame = now
-  const walk = walkDirection()
-  while (accumulator >= step) {
-    Object.assign(previous, player.position)
-    simulate(player, walk, launch)
-    const aim = combat.buffered && canCast(player) ? clickAim ?? view.aim(player.position, yaw, pitch) : undefined
-    const lastImpact = combat.impact
-    const hitsBefore = combat.hits
-    if (updateCombat(combat, player, aim)) castSound()
-    if (combat.impact !== lastImpact) impactSound(combat.hits > hitsBefore)
-    launch = undefined
-    clickAim = undefined
-    accumulator -= step
-  }
-
-  const { position, velocity, ready } = player
-  const alpha = accumulator / step
-  const { eye, direction } = view.render({
-    x: previous.x + (position.x - previous.x) * alpha,
-    y: previous.y + (position.y - previous.y) * alpha,
-    z: previous.z + (position.z - previous.z) * alpha,
-  }, yaw, pitch, player.path.length > 0, dt, combat)
-
-  const target = ready ? targetBurst(position, eye, direction, dummy) : undefined
+function updateHud(eye: Vector, direction: Vector) {
+  const { charges } = player
+  const target = charges ? targetBurst(player.position, eye, direction, combat.opponent.position) : undefined
   crosshair.classList.toggle('assisted', target?.kind === 'platform')
   crosshair.classList.toggle('opponent', target?.kind === 'opponent')
 
@@ -160,9 +154,64 @@ function frame(now: number) {
   if (boltStatus.textContent !== boltLabel) boltStatus.textContent = boltLabel
   const count = combat.hits + (combat.hits === 1 ? ' hit' : ' hits')
   if (hits.textContent !== count) hits.textContent = count
-  charge.classList.toggle('spent', !ready)
-  const label = target?.kind ?? (ready ? 'Aim to lock' : 'Spent')
+  const label = target?.kind ?? (charges ? 'Aim to lock' : 'Recharging')
   if (status.textContent !== label) status.textContent = label
+  pips.forEach((pip, index) => {
+    const progress = index < charges ? 1 : index === charges ? player.recharge / rechargeTicks : 0
+    pip.style.setProperty('--fill', progress * 100 + '%')
+  })
+  let rollLabel = player.grounded ? 'Ready' : 'Ground only'
+  if (player.invulnerable) rollLabel = 'Evading'
+  else if (player.rollCooldown) rollLabel = Math.ceil(player.rollCooldown * step * 10) / 10 + ' s'
+  if (rollStatus.textContent !== rollLabel) rollStatus.textContent = rollLabel
+  if (modeLabel.textContent !== combat.mode) modeLabel.textContent = combat.mode
+  const hp = combat.playerHealth + ' HP'
+  if (health.textContent !== hp) health.textContent = hp
+  life.style.width = combat.playerHealth / maxHealth * 100 + '%'
+  vignette.style.opacity = String(combat.damageFlash / damageFlashDuration)
+  warning.hidden = !combat.lockedAim || !combat.playerHealth || !playing
+  warning.style.setProperty('--progress', String(1 - combat.attackIn / windupTicks))
+  defeat.hidden = !!combat.playerHealth || !playing
+}
+
+let lastFrame = performance.now()
+let frames = 0
+let lastStats = lastFrame
+
+function frame(now: number) {
+  const dt = Math.min((now - lastFrame) / 1000, 0.1)
+  if (playing && combat.playerHealth) accumulator += dt
+  lastFrame = now
+  const walk = walkDirection()
+  while (accumulator >= step && combat.playerHealth) {
+    Object.assign(previous, player.position)
+    simulate(player, walk, launch, roll)
+    if (player.rollRemaining === rollTicks) rollSound()
+    const aim = combat.buffered && canCast(player) ? clickAim ?? view.aim(player.position, yaw, pitch) : undefined
+    const lastImpact = combat.impact
+    const hitsBefore = combat.hits
+    const healthBefore = combat.playerHealth
+    if (updateCombat(combat, player, aim)) castSound()
+    if (combat.lockedAim && combat.attackIn === windupTicks) warningSound()
+    if (combat.playerHealth < healthBefore) hurtSound()
+    else if (combat.impact !== lastImpact) impactSound(combat.hits > hitsBefore)
+    launch = undefined
+    roll = undefined
+    clickAim = undefined
+    accumulator -= step
+  }
+
+  if (!combat.playerHealth) accumulator = 0
+  const { position, velocity } = player
+  const alpha = accumulator / step
+  displayedPosition = {
+    x: previous.x + (position.x - previous.x) * alpha,
+    y: previous.y + (position.y - previous.y) * alpha,
+    z: previous.z + (position.z - previous.z) * alpha,
+  }
+  const { eye, direction } = view.render(displayedPosition, yaw, pitch, player, dt, combat)
+
+  updateHud(eye, direction)
   frames++
   if (now - lastStats > 250) {
     debug.hidden = !controls.debug

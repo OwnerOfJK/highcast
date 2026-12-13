@@ -15,14 +15,21 @@
       </svg>
       <div>Highcast<small>Training court</small></div>
     </header>
+    <div id="vignette"></div>
     <div id="crosshair"></div>
-    <div id="charge"><span></span> Propulsion <b>Ready</b></div>
-    <div id="bolt"><kbd>LMB</kbd> Arcane Bolt <b>Ready</b> <span id="hits">0 hits</span></div>
+    <div id="warning" hidden>Incoming bolt <i></i></div>
+    <div id="defeat" hidden>Defeated <small>Press R to retry</small></div>
+    <aside>
+      <div id="health"><span><i></i></span><b>100 HP</b></div>
+      <div id="charge"><kbd>Space</kbd> Propulsion <span></span><span></span><b>Ready</b></div>
+      <div id="roll"><kbd>Shift</kbd> Roll <b>Ready</b></div>
+      <div id="bolt"><kbd>LMB</kbd> Arcane Bolt <b>Ready</b> <span id="hits">0 hits</span></div>
+    </aside>
     <div id="prompt">
       <button>Click to enter</button>
-      <div><kbd>WASD</kbd> Move <kbd>Mouse</kbd> Aim <kbd>Space</kbd> Burst <kbd>Left click</kbd> Bolt</div>
+      <div><kbd>WASD</kbd> Move <kbd>Mouse</kbd> Aim <kbd>Space</kbd> Burst <kbd>Shift + WASD</kbd> Roll <kbd>Left click</kbd> Bolt</div>
     </div>
-    <div id="shortcuts"><kbd>1–3</kbd> Start <kbd>R</kbd> Reset <kbd>Esc</kbd> Cursor</div>
+    <div id="shortcuts"><kbd>M</kbd> <span>Attacking</span> <kbd>1–3</kbd> Start <kbd>R</kbd> Reset <kbd>Esc</kbd> Pause</div>
     <output hidden></output>
     <script type="module" src="/src/main.ts"></script>
   </body>

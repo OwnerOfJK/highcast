@@ -34,7 +34,7 @@ describe('platform assist', () => {
     }
     expect(player.position.y).toBe(4)
     expect(player.position.z).toBe(4.5)
-    expect(player.ready).toBe(true)
+    expect(player.charges).toBe(1)
     expect(player.grounded).toBe(true)
     expect(player.velocity).toEqual(idle)
   })
@@ -53,7 +53,7 @@ describe('platform assist', () => {
     expect(path).toBeUndefined()
     simulate(player, idle, path)
     expect(player.position).toEqual(before)
-    expect(player.ready).toBe(true)
+    expect(player.charges).toBe(2)
   })
 
   it('ignores the platform under the wizard', () => {

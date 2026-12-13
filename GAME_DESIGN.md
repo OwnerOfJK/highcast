@@ -2,7 +2,7 @@
 
 The long-term goal is an online duel between two wizards in a compact, vertical arena. Players win openings by anticipating where their opponent will move, dodging attacks and choosing where to land.
 
-The first prototype is a **solo browser playground**. One player controls a balanced wizard against a stationary training dummy that fires back. The first question is whether moving through the room feels good. The second is whether fighting gives you interesting reasons to move.
+The first prototype is a **solo browser playground**. One player controls a balanced wizard against a training dummy that can fire back and move between platforms. The first question is whether moving through the room feels good. The second is whether fighting gives you interesting reasons to move.
 
 ## What a fight should feel like
 
@@ -19,8 +19,12 @@ Use an over-the-shoulder third-person camera. The mouse controls the camera and 
 | Space | Burst to the targeted platform or opponent |
 | Shift + movement direction | Roll on the ground |
 | Left click | Fire Arcane Bolt |
-| Q | Cast Fireball |
-| Hold E, then release | Preview and place Arcane Rupture |
+| M | Cycle between Attacking, Mobile and Passive practice |
+| R | Reset the current practice run |
+| 1–3 | Reset at a different starting position |
+| Esc | Pause and release the cursor to tune settings |
+| Q | Cast Fireball (planned) |
+| Hold E, then release | Preview and place Arcane Rupture (planned) |
 
 ## Movement
 
@@ -28,9 +32,9 @@ Use an over-the-shoulder third-person camera. The mouse controls the camera and 
 
 An opponent burst stops about 2.5 m short along the approach direction, level with the opponent’s footing. The destination stays fixed if the opponent moves. The camera and spell aim remain under player control throughout the burst. Propulsion travels at 45 m/s. Any visible platform with a clear route is in range. Opponent targeting is limited to 26 m.
 
-Start with one charge restored on landing. A later playtest adds a second charge, recovery over time and the ability to redirect mid-burst with another press. Show both charges and their recharge progress.
+Start with two charges. Aim at a new target and press Space again during a burst to redirect immediately. Charges refill one at a time, every 3 seconds. Spending the second charge preserves progress on the first. The two diamonds show the available charges and their recovery.
 
-**Rolling** is a short directional dodge with a brief window of invulnerability. It lets the player evade a shot while saving burst charges for a bigger move.
+**Rolling** moves 3.5 m in the chosen direction over 250 ms, with invulnerability for the first 150 ms. Rolls have a 750 ms cooldown and cost no Propulsion charges. You can aim, cast or start a burst during a roll.
 
 ## Casting
 
@@ -51,7 +55,9 @@ Ground Slam is a separate action. Aim for a radius just beyond Propulsion’s 2.
 
 Build one compact room with open lanes for aerial movement, pillars that break sightlines and platforms at several heights. Give structures solid, landable tops. Include routes that take one well-aimed burst and others that reward spending the second charge. Keep the geometry simple so distances, edges and cover are easy to read.
 
-The training dummy stays in place and periodically fires a dodgeable projectile. Give clear feedback when either side takes a hit. The player should be able to practice aiming, rolling, using cover and timing a landing without a second player.
+**Attacking** is the default. The stationary dummy fires every 2 seconds. It locks onto your position when the warning rune appears, 600 ms before release. Move out of the line of fire, roll through the bolt or take cover. Each bolt travels at 17 m/s and deals 15 damage. You start with 100 HP. Press R to retry immediately, including after defeat.
+
+**Mobile** adds a predictable route between platforms. The dummy moves after every second shot so you can practice chasing it or aiming at its next landing. **Passive** keeps the dummy still and silent for uninterrupted movement and casting practice. Changing modes resets the run.
 
 ## Playtest order
 

@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { platforms, solids, walls, type Vector } from './arena'
-import { spellEffects, staffMagic } from './magic'
-import { step } from './movement'
-import { bolt, dummy, maxHealth, staffTip, type Combat } from './combat'
+import { spellEffects, staffMagic, warningRune } from './magic'
+import { rollTicks, step, type Player } from './movement'
+import { bolt, windupTicks, maxHealth, staffTip, type Combat } from './combat'
 import { expand, firstHit } from './collision'
 
 const cube = new THREE.BoxGeometry()
@@ -168,7 +168,7 @@ function buildWizard() {
 
 function buildPracticeTarget(scene: THREE.Scene) {
   const body = new THREE.Group()
-  body.position.copy(dummy)
+  const warn = warningRune(body)
   scene.add(body)
   const coral = 0xff6253
   ring(body, 0.88, 0.055, coral, 0.02)
@@ -185,8 +185,12 @@ function buildPracticeTarget(scene: THREE.Scene) {
   block(bar, 0x1b102d, 0, 0, 0, 2.3, 0.22, 0.02, false)
   const health = block(bar, coral, 0, 0, 0.02, 2.2, 0.13, 0.01, false)
 
-  return (combat: Combat, camera: THREE.Camera) => {
-    bar.quaternion.copy(camera.quaternion)
+  return (combat: Combat, camera: THREE.Camera, player: Vector) => {
+    body.position.copy(combat.opponent.position)
+    const aim = combat.lockedAim ?? player
+    body.rotation.y = Math.atan2(aim.x - body.position.x, aim.z - body.position.z)
+    warn(combat.lockedAim ? 1 - combat.attackIn / windupTicks : 0)
+    bar.quaternion.copy(body.quaternion).invert().multiply(camera.quaternion)
     health.scale.x = 2.2 * combat.health / maxHealth
     health.position.x = (health.scale.x - 2.2) / 2
     const color = combat.hitFlash > 0 ? 0xfff4ce : coral
@@ -223,7 +227,11 @@ export function createView(canvas: HTMLCanvasElement) {
   const drawCombat = buildPracticeTarget(scene)
   const drawSpells = spellEffects(scene, camera)
   const { wizard, cast } = buildWizard()
-  scene.add(wizard)
+  const pivot = new THREE.Group()
+  scene.add(pivot)
+  pivot.add(wizard)
+  wizard.position.y = -0.9
+  const axis = new THREE.Vector3()
   const shadow = mesh(scene, new THREE.CircleGeometry(0.52, 32), 0x11112b, 0, 0, 0, false)
   shadow.rotation.x = -Math.PI / 2
   shadow.material.transparent = true
@@ -250,7 +258,8 @@ export function createView(canvas: HTMLCanvasElement) {
   let nextSpark = 0
   let flare = 0
 
-  function render(position: Vector, yaw: number, pitch: number, dashing: boolean, dt: number, combat: Combat) {
+  function render(position: Vector, yaw: number, pitch: number, player: Player, dt: number, combat: Combat) {
+    const dashing = player.path.length > 0
     flare = THREE.MathUtils.damp(flare, dashing ? 5 : 0, 22, dt)
     camera.fov = options.fov + flare
     camera.updateProjectionMatrix()
@@ -268,14 +277,21 @@ export function createView(canvas: HTMLCanvasElement) {
       spark.position.x += Math.random() - 0.5
       spark.position.z += Math.random() - 0.5
     }
-    wizard.position.copy(position)
+    const roll = player.rollRemaining / rollTicks
+    pivot.position.copy(position)
+    const tuck = Math.sin(Math.PI * roll)
+    pivot.position.y += 0.9 + tuck * 0.08
+    wizard.scale.y = 1 - tuck * 0.32
+    wizard.position.y = -0.9 * wizard.scale.y
+    axis.set(player.rollDirection.z, 0, -player.rollDirection.x)
+    pivot.quaternion.setFromAxisAngle(axis, -2 * Math.PI * roll)
     wizard.rotation.y = yaw
     const floor = firstHit(position, { x: 0, y: -20, z: 0 }, solids)
     shadow.position.set(position.x, (floor?.surface ?? 0) + 0.025, position.z)
 
     const ray = aim(position, yaw, pitch)
     cast(Math.max(0, 1 - combat.cooldown * step / bolt.cooldown))
-    drawCombat(combat, camera)
+    drawCombat(combat, camera, position)
     drawSpells(combat)
     renderer.render(scene, camera)
     return ray

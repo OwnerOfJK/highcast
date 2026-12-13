@@ -6,6 +6,10 @@ export const settings = {
   speed: 7, burst: 45, opponentRange: 26, gravity: 30, assist: 1.25,
   arrivalDistance: 2.5, tolerance: 0.25,
 }
+export const rechargeTicks = Math.round(3 / step)
+export const rollTicks = Math.round(0.25 / step)
+const rollSpeed = 3.5 / (rollTicks * step)
+const invulnerableTicks = Math.round(0.15 / step)
 const radius = 0.32
 const obstacles = solids.map(box => expand(box, radius, 0, 1.8))
 
@@ -14,7 +18,12 @@ export function createPlayer({ x, y, z }: Vector) {
     position: { x, y, z },
     velocity: { x: 0, y: 0, z: 0 },
     grounded: true,
-    ready: true,
+    charges: 2,
+    recharge: 0,
+    rollRemaining: 0,
+    rollCooldown: 0,
+    rollDirection: { x: 0, y: 0, z: 0 },
+    invulnerable: false,
     path: [] as Vector[],
   }
 }
@@ -41,7 +50,7 @@ function length(v: Vector) {
   return Math.hypot(v.x, v.y, v.z)
 }
 
-function landingPath(start: Vector, end: Vector, maxDistance = Infinity) {
+export function landingPath(start: Vector, end: Vector, maxDistance = Infinity) {
   const lower = start.y < end.y ? start : end
   const higher = start.y < end.y ? end : start
   const delta = difference(lower, higher)
@@ -125,14 +134,14 @@ export function targetBurst(start: Vector, eye: Vector, direction: Vector, oppon
   return path && { kind: 'opponent', path }
 }
 
-function advanceDash(player: Player) {
+export function advanceDash(player: Player, speed: number) {
   const { position, velocity, path } = player
-  let remaining = settings.burst * step
+  let remaining = speed * step
   while (path.length && remaining > 0) {
     const delta = difference(position, path[0])
     const distance = length(delta)
     if (distance > remaining + 1e-8) {
-      Object.assign(velocity, scaled(delta, settings.burst / distance))
+      Object.assign(velocity, scaled(delta, speed / distance))
       Object.assign(position, along(position, delta, remaining / distance))
       player.grounded = false
       return
@@ -143,25 +152,47 @@ function advanceDash(player: Player) {
   if (!path.length) {
     velocity.x = velocity.y = velocity.z = 0
     player.grounded = !!firstHit(position, down, obstacles)
-    player.ready = player.grounded
   }
 }
 
-export function simulate(player: Player, walk: Vector, launch?: Vector[]) {
+export function simulate(player: Player, walk: Vector, launch?: Vector[], roll?: Vector) {
   const { velocity } = player
-  if (launch && player.ready) {
+  if (player.charges < 2) player.recharge++
+  if (player.recharge === rechargeTicks) {
+    player.charges++
+    player.recharge = 0
+  }
+  player.rollCooldown = Math.max(0, player.rollCooldown - 1)
+  if (player.rollRemaining === 1) {
+    velocity.x = 0
+    velocity.z = 0
+  }
+  player.rollRemaining = Math.max(0, player.rollRemaining - 1)
+  player.invulnerable = false
+
+  if (launch && player.charges > 0) {
     player.path = [...launch]
-    player.ready = false
+    player.charges--
+    player.rollRemaining = 0
   }
   if (player.path.length) {
-    advanceDash(player)
+    advanceDash(player, settings.burst)
     return
   }
-  if (player.grounded) {
+
+  if (roll && (roll.x || roll.z) && player.grounded && !player.rollCooldown) {
+    player.rollDirection = roll
+    player.rollRemaining = rollTicks
+    player.rollCooldown = Math.round(0.75 / step)
+  }
+  if (player.rollRemaining) {
+    player.invulnerable = player.rollRemaining > rollTicks - invulnerableTicks
+    velocity.x = player.rollDirection.x * rollSpeed
+    velocity.z = player.rollDirection.z * rollSpeed
+  } else if (player.grounded) {
     velocity.x = walk.x * settings.speed
     velocity.z = walk.z * settings.speed
   }
   velocity.y -= settings.gravity * step
   player.grounded = move(player.position, velocity, step, obstacles)
-  if (player.grounded) player.ready = true
 }

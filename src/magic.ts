@@ -85,18 +85,33 @@ export function staffMagic(tip: THREE.Object3D) {
   }
 }
 
-function createOrb(scene: THREE.Scene, camera: THREE.Camera) {
+export function warningRune(parent: THREE.Object3D) {
+  const rune = light(parent, seal, 0xff753e, 3.8)
+  const glow = light(parent, halo, 0xff502c, 2)
+  rune.position.set(0, 1.4, 0.6)
+  glow.position.copy(rune.position)
+  return (progress: number) => {
+    rune.visible = glow.visible = progress > 0
+    rune.scale.setScalar(4.4 - progress * 2.8)
+    rune.material.rotation = progress * 2
+    glow.material.opacity = progress
+  }
+}
+
+function createOrb(scene: THREE.Scene, camera: THREE.Camera, hostile: boolean) {
   const orb = new THREE.Group()
   scene.add(orb)
   const core = new THREE.Mesh(new THREE.SphereGeometry(0.19, 16, 12), new THREE.MeshBasicMaterial({ color: 0xf3ffff }))
   orb.add(core)
-  light(orb, halo, aqua, 1.5)
-  const loops = [aqua, iris].map(color => {
+  const primary = hostile ? 0xff3814 : aqua
+  const secondary = hostile ? 0xffad27 : iris
+  light(orb, halo, primary, 1.5)
+  const loops = [primary, secondary].map(color => {
     const loop = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.026, 6, 32), new THREE.MeshBasicMaterial({ color }))
     orb.add(loop)
     return loop
   })
-  const trail = Array.from({ length: 24 }, (_, i) => light(orb, halo, i % 2 ? iris : aqua, 0.4))
+  const trail = Array.from({ length: 24 }, (_, i) => light(orb, halo, i % 2 ? secondary : primary, 0.4))
   return (bolt?: Combat['bolts'][number]) => {
     orb.visible = !!bolt
     if (!bolt) return
@@ -119,14 +134,23 @@ function createOrb(scene: THREE.Scene, camera: THREE.Camera) {
 }
 
 export function spellEffects(scene: THREE.Scene, camera: THREE.Camera) {
-  const orbs: ReturnType<typeof createOrb>[] = []
+  const friendly: ReturnType<typeof createOrb>[] = []
+  const hostile: ReturnType<typeof createOrb>[] = []
   const burst = new THREE.Group()
   scene.add(burst)
   const glow = light(burst, halo, aqua, 2.4)
   const sparks = motes(burst, 24)
   return (combat: Combat) => {
-    while (orbs.length < combat.bolts.length) orbs.push(createOrb(scene, camera))
-    orbs.forEach((draw, index) => draw(combat.bolts[index]))
+    let allies = 0
+    let enemies = 0
+    for (const bolt of combat.bolts) {
+      const pool = bolt.hostile ? hostile : friendly
+      const index = bolt.hostile ? enemies++ : allies++
+      if (!pool[index]) pool.push(createOrb(scene, camera, bolt.hostile))
+      pool[index](bolt)
+    }
+    for (let i = allies; i < friendly.length; i++) friendly[i]()
+    for (let i = enemies; i < hostile.length; i++) hostile[i]()
     burst.visible = combat.impactTime > 0
     if (!burst.visible || !combat.impact) return
     burst.position.copy(combat.impact)

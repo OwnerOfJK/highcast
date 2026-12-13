@@ -37,3 +37,17 @@ export function impactSound(hit: boolean) {
     tone(1760, 1756, 0.04, 0.38, 0.065)
   }
 }
+
+export function warningSound() {
+  tone(220, 550, 0, 0.55, 0.15)
+  tone(330, 660, 0.1, 0.45, 0.08)
+}
+
+export function hurtSound() {
+  tone(145, 44, 0, 0.35, 0.35)
+  tone(180, 60, 0.02, 0.3, 0.18)
+}
+
+export function rollSound() {
+  tone(310, 110, 0, 0.25, 0.14)
+}
