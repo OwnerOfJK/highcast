@@ -11,10 +11,10 @@ import { setupRoster } from './selection'
 import { mobilityTarget, runePlan, runeSpells, targetRune } from './runes'
 import { counterTicks, escapeCueTicks } from './opponents'
 import { attackCue } from './duel'
-import { canDetonate, canPull, crush, inCrush, kits, targetCrush, type Aim } from './spells'
+import { canDetonate, crush, inCrush, kits, launchForceWave, targetCrush, waveTargetDepth, type Aim } from './spells'
 import {
   armSound, burstSound, castSound, clashSound, crushSound, detonationSound, duelCueSound, enableSound, eruptionSound, explosionSound, fireSound, hurtSound,
-  impactSound, markSound, queueSound, rollSound, runeSound, slamSound, sound, unavailableSound, warningSound,
+  forceWaveSound, impactSound, markSound, queueSound, rollSound, runeSound, slamSound, sound, unavailableSound, warningSound,
 } from './sound'
 import './style.css'
 
@@ -401,7 +401,7 @@ function updateHud(aim: ReturnType<typeof view.render>) {
   crosshair.classList.toggle('snapped', !!preview?.snapped)
   crosshair.classList.toggle('targeting', !!plan || !!preview)
   const crushTarget = !court && combat.mage === 'Battlemage' && !placing && targetCrush(player, aim, activeEnemies(combat))
-  const brackets = court ? !combat.cooldown && canPull(player, aim, combat.opponent) :
+  const brackets = court ? !combat.cooldown && waveTargetDepth(launchForceWave(player, aim), combat.opponent) !== undefined :
     !!crushTarget && combat.enemies.some(enemy => !enemy.disabled && !enemy.invulnerable && inCrush(crushTarget, enemy.position, arena))
   crosshair.classList.toggle('crush', brackets)
   const detonate = combat.mage === 'Stormcaller' && !placing && aimDetonation(combat, player.position, aim)
@@ -473,7 +473,10 @@ function frame(now: number) {
     const healthBefore = combat.playerHealth
     const rivalChargesBefore = combat.opponent.charges
     const boosted = player.backdraft?.boosted
-    if (updateCombat(combat, player, aim)) castSound(combat.mage)
+    if (updateCombat(combat, player, aim)) {
+      if (player.arena === courtyard) forceWaveSound()
+      else castSound(combat.mage)
+    }
     if (!controls.cooldowns) refillPracticeSpells(combat, player)
     if (combat.rune?.age === 0) runeSound(combat.mage)
     if (combat.rivalRune?.age === 0) warningSound()

@@ -4,7 +4,7 @@ import { block, gold, mesh, mint, ring } from './shapes'
 import { buildCathedral, buildCourtyard, buildDuelHall, buildObservatory } from './architecture'
 import { counterTicks, disableTicks, type Enemy } from './opponents'
 import { attackCue } from './duel'
-import { crush, kits, pull, type Aim, type Mage } from './spells'
+import { crush, kits, type Aim, type Mage } from './spells'
 import { runePlan, targetRune } from './runes'
 import { runeEffects } from './runeEffects'
 import { buildAnchors, fistMagic, spellEffects, staffMagic, warningRune } from './magic'
@@ -181,14 +181,15 @@ function buildWizard(mage: Mage) {
     leftArm.position.z = -0.3 * strike
     fist(armed)
     if (mage === 'Battlemage') {
-      const focus = combat.pull ? 1 - combat.pull.age / pull.duration :
+      const court = combat.arena === courtyard
+      const focus = court ? Math.max(0, 1 - combat.primaryAge * step / 0.3) :
         combat.crush ? Math.sin(Math.PI * combat.crush.age / crush.duration) : 0
       arm.rotation.x = focus * 0.7
       staff.rotation.x = -arm.rotation.x
       staff.rotation.z = focus * 0.2
       if (!armed) {
         leftArm.position.y += 0.24 * focus
-        leftArm.position.z -= 0.21 * focus
+        leftArm.position.z -= (court ? 0.48 : 0.21) * focus
         leftArm.rotation.x = focus * 1.35
       } else leftArm.rotation.x = 0
     } else {

@@ -83,7 +83,7 @@ function ledge(x: number, y: number, z: number, width: number, depth: number, th
 }
 
 export const courtStarts = [
-  { x: 0, y: 0, z: 15, yaw: 0.075, pitch: -0.062 },
+  { x: 0, y: 0, z: 13, yaw: 0.086, pitch: -0.072 },
   { x: 0, y: 8, z: 21, yaw: 0.025, pitch: -0.045 },
   { x: 0, y: 0, z: 6, yaw: 0.188, pitch: -0.157 },
 ]

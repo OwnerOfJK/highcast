@@ -44,6 +44,12 @@ export function castSound(mage: Mage) {
   tone(1175, 1169, 0.12, 0.62, 0.035)
 }
 
+export function forceWaveSound() {
+  tone(180, 55, 0, 0.42, 0.24)
+  tone(440, 220, 0.012, 0.34, 0.12)
+  tone(880, 660, 0.026, 0.26, 0.07)
+}
+
 export function crushSound() {
   tone(220, 55, 0, 0.25, 0.35)
   tone(1175, 880, 0, 0.27, 0.075)

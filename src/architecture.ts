@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { cathedralRows, chandeliers, courtyard, duel, gauntlet, hunt, perch, type Arena, type Box } from './arena'
 import { block, gold, mesh, mint, ring } from './shapes'
-import { pull, slam } from './spells'
+import { forceWave, slam } from './spells'
 
 const brass = 0xc98e51
 const night = 0x21233d
@@ -41,8 +41,8 @@ function floor(group: THREE.Group, arena: Arena) {
       for (let z = -26; z < 26; z += 2) ctx.strokeRect(x, z, 2, 2)
     }
     if (arena === courtyard) {
-      for (const r of [slam.radius, pull.reach, 15]) {
-        ctx.strokeStyle = ctx.fillStyle = r === slam.radius ? '#ffc579' : r === pull.reach ? '#80e8db' : '#9b94b5'
+      for (const r of [slam.radius, 8, forceWave.reach]) {
+        ctx.strokeStyle = ctx.fillStyle = r === slam.radius ? '#ffc579' : r === forceWave.reach ? '#80e8db' : '#9b94b5'
         ctx.lineWidth = 0.06
         circle(ctx, r)
         circle(ctx, r - 0.18)

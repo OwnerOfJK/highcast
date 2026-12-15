@@ -54,7 +54,7 @@ export function setupRoster(onChange: () => void) {
     const kit = court ? courtKit : kits[mage]
     const actions = [kit.primary, kit.signature, court ? 'Roll' : kit.tactical, kit.mobility]
     const inputs = ['LMB', 'RMB', court ? 'Shift' : 'Q', 'Space']
-    const notes = court ? ['Draw closer · 8 m', 'Dive in flight', 'Dodge on foot', 'Look near a rival or ledge'] : tips[mage]
+    const notes = court ? ['Push 4 m · Range 14 m', 'Dive in flight', 'Dodge on foot', 'Look near a rival or ledge'] : tips[mage]
     document.querySelector('#charge strong')!.textContent = kit.mobility
     document.querySelector('#primary strong')!.textContent = kit.primary
     document.querySelector('#signature strong')!.textContent = kit.signature
@@ -64,7 +64,7 @@ export function setupRoster(onChange: () => void) {
     loadout.innerHTML = actions.map((action, i) =>
       `<div><kbd>${inputs[i]}</kbd> ${action}<span>${notes[i]}</span></div>`).join('')
     hint.textContent = court
-      ? 'A/D + Space picks a ledge beside or ahead of you. S + Space picks the nearest ledge behind you. Shift rolls. Press RMB in flight to dive.'
+      ? 'Cast Force Wave, tap Space twice to vault, then Slam after landing. A/D + Space picks a side ledge. S + Space picks a rear ledge.'
       : tactics[mage]
   }
   return { picks, show }

@@ -17,7 +17,7 @@ export const slam = {
   radius: 3.5, damage: 24, push: 5, blockTicks: Math.round(0.15 / step), duration: Math.round(0.3 / step),
   cooldown: Math.round(3 / step), missCooldown: Math.round(4.5 / step),
 }
-export const pull = { reach: 8, distance: 2.5, damage: 10, cooldown: 3, duration: Math.round(0.3 / step) }
+export const forceWave = { width: 4, height: 2, speed: 8, reach: 14, damage: 12, push: 4, cooldown: 3 }
 export const courtSlam = { ...slam, damage: 32, cooldown: Math.round(6 / step), missCooldown: Math.round(6 / step) }
 
 export const kits = {
@@ -35,7 +35,7 @@ export const kits = {
   },
 }
 
-export const courtKit = { ...kits.Battlemage, primary: 'Gravitational Pull', attack: pull, tactical: '' }
+export const courtKit = { ...kits.Battlemage, primary: 'Force Wave', attack: forceWave, tactical: '' }
 export type Mage = keyof typeof kits
 export type Aim = { eye: Vector; direction: Vector; yaw: number }
 export type Crush = { point: Vector; yaw: number; age: number }
@@ -44,16 +44,35 @@ function chest(position: Vector) {
   return { ...position, y: position.y + 1.1 }
 }
 
-export function canPull(player: Player, { eye, direction }: Aim, opponent: Player) {
+export function launchForceWave(player: Player, aim: Aim) {
   const origin = chest(player.position)
-  const target = chest(opponent.position)
-  const delta = difference(origin, target)
-  if (opponent.invulnerable || Math.hypot(delta.x, delta.y, delta.z) > pull.reach) return false
-  const sight = difference(eye, target)
-  const depth = sight.x * direction.x + sight.y * direction.y + sight.z * direction.z
-  const offset = difference(along(eye, direction, depth), target)
-  return depth > 0 && Math.hypot(offset.x, offset.y, offset.z) <= 1.2 &&
-    !firstHit(eye, sight, player.arena.solids) && !firstHit(origin, delta, player.arena.solids)
+  const { eye, direction: ray } = aim
+  const offset = difference(eye, origin)
+  const depth = offset.x * ray.x + offset.y * ray.y + offset.z * ray.z
+  const end = along(eye, ray, depth + forceWave.reach)
+  const delta = difference(origin, end)
+  const direction = scaled(delta, 1 / Math.hypot(delta.x, delta.y, delta.z))
+  const horizontal = Math.hypot(direction.x, direction.z)
+  const heading = horizontal > 1e-8
+    ? { x: direction.x / horizontal, z: direction.z / horizontal }
+    : { x: -Math.sin(aim.yaw), z: -Math.cos(aim.yaw) }
+  const hit = firstHit(origin, scaled(direction, forceWave.reach), player.arena.solids)
+  return { origin, direction, heading, distance: 0, limit: forceWave.reach * (hit?.time ?? 1) }
+}
+
+export type ForceWave = ReturnType<typeof launchForceWave>
+
+export function waveTargetDepth(wave: ForceWave, opponent: Player) {
+  const { origin, direction, heading, limit } = wave
+  const offset = difference(origin, chest(opponent.position))
+  const depth = offset.x * direction.x + offset.y * direction.y + offset.z * direction.z
+  if (opponent.invulnerable || depth < 0 || depth > limit) return
+  const side = offset.x * heading.z - offset.z * heading.x
+  if (Math.abs(side) > forceWave.width / 2) return
+  const forward = offset.x * heading.x + offset.z * heading.z
+  const height = offset.y * Math.hypot(direction.x, direction.z) - forward * direction.y
+  if (Math.abs(height) > forceWave.height / 2 || firstHit(origin, offset, opponent.arena.solids)) return
+  return depth
 }
 
 export function placeCrush(caster: Vector, target: Vector, arena: Arena): Crush {

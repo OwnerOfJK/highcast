@@ -1,13 +1,14 @@
 import { aimDistance, box, courtyard, duel, gauntlet, hunt, opponentBounds, practice, type Box, type Vector } from './arena'
 import { firstHit } from './collision'
-import { along, cancelMotion, createPlayer, difference, settings, step, type Player } from './movement'
+import { along, cancelMotion, createPlayer, settings, step, type Player } from './movement'
 import { dive } from './propulsion'
 import { advanceProjectiles, hostile, type Projectile } from './projectiles'
 import { disableTicks, interruptCast, maxHealth, opponents, updateOpponents, type Enemy } from './opponents'
 import { createDuelist, recordRangedHit, updateDuelist } from './duel'
 import {
-  bolt, canDetonate, canPull, courtKit, courtSlam, createMark, crush, ember, fireball, inCrush, kits, pull,
-  rupture, slam, targetCrush, targetRupture, type Aim, type Crush, type GroundTarget, type Mage, type Mark,
+  bolt, canDetonate, courtKit, courtSlam, createMark, crush, ember, fireball, forceWave, inCrush, kits,
+  launchForceWave, rupture, slam, targetCrush, targetRupture, waveTargetDepth,
+  type Aim, type Crush, type ForceWave, type GroundTarget, type Mage, type Mark,
 } from './spells'
 import { activateRune, canRepel, conduit, followCaster, repulsion, runeSpells, touchesLine, wall, type RuneCast, type RunePlan } from './runes'
 
@@ -32,7 +33,7 @@ export function createCombat(mode: Mode = 'Attacking', arena = practice, mage: M
     mage,
     kit: arena === courtyard ? courtKit : kits[mage],
     slam: arena === courtyard ? courtSlam : slam,
-    pull: undefined as { origin: Vector; point: Vector; hit: boolean; age: number } | undefined,
+    forceWaves: [] as ForceWave[],
     enemies,
     opponent: enemies[0],
     duelist: arena === duel ? createDuelist(rival) : undefined,
@@ -325,31 +326,35 @@ function pushAway(target: Player, center: Vector, yaw: number, push = slam.push)
   const x = target.position.x - center.x
   const z = target.position.z - center.z
   const distance = Math.hypot(x, z)
+  pushInDirection(target, distance ? x / distance : -Math.sin(yaw), distance ? z / distance : -Math.cos(yaw), push)
+}
+
+function pushInDirection(target: Player, x: number, z: number, push: number) {
   const speed = 2 * push / ((slam.duration + 1) * step)
   if (target.path.length || target.orbit) target.velocity.y = 0
   cancelMotion(target)
-  target.velocity.x = speed * (distance ? x / distance : -Math.sin(yaw))
-  target.velocity.z = speed * (distance ? z / distance : -Math.cos(yaw))
+  target.velocity.x = speed * x
+  target.velocity.z = speed * z
   target.pushRemaining = slam.duration
 }
 
-function castPull(combat: Combat, player: Player, aim: Aim) {
+function advanceForceWaves(combat: Combat) {
   const enemy = combat.opponent
-  const origin = { ...player.position, y: player.position.y + 1.3 }
-  const hit = canPull(player, aim, enemy)
-  const point = hit ? { ...enemy.position, y: enemy.position.y + 1.1 } : along(origin, aim.direction, 2)
-  combat.pull = { origin, point, hit, age: 0 }
-  if (!hit) return
-  hitOpponent(combat, enemy, pull.damage, courtKit.primary)
-  const { x, y, z } = difference(enemy.position, player.position)
-  const flat = Math.hypot(x, z)
-  const fraction = Math.min(1, pull.distance / Math.hypot(flat, y))
-  const travel = Math.min(Math.max(0, flat - 1.5), flat * fraction)
-  pushAway(enemy, player.position, aim.yaw, -travel)
-  if (y > 0) {
-    enemy.velocity.y = Math.sqrt(2 * settings.gravity * y * fraction)
-    enemy.grounded = false
-  } else enemy.velocity.y = y * fraction / (pull.duration * step)
+  combat.forceWaves = combat.forceWaves.filter(wave => {
+    wave.distance = Math.min(wave.limit, wave.distance + forceWave.speed * step)
+    const depth = waveTargetDepth(wave, enemy)
+    if (depth !== undefined && Math.abs(wave.distance - depth) <= 0.5) {
+      hitOpponent(combat, enemy, forceWave.damage, courtKit.primary)
+      pushInDirection(enemy, wave.heading.x, wave.heading.z, forceWave.push)
+      combat.impact = { ...enemy.position, y: enemy.position.y + 1.1 }
+    } else {
+      if (wave.distance < wave.limit) return true
+      if (wave.limit === forceWave.reach) return false
+      combat.impact = along(wave.origin, wave.direction, wave.limit)
+    }
+    combat.impactTime = impactDuration
+    return false
+  })
 }
 
 function ageSpells(combat: Combat) {
@@ -358,7 +363,6 @@ function ageSpells(combat: Combat) {
   if (mark && (++mark.age - mark.eruptsAt) * step >= 0.4) combat.mark = undefined
   if (hazard && (++hazard.age - hazard.eruptsAt) * step >= 0.4) combat.hazard = undefined
   if (combat.crush && ++combat.crush.age >= crush.duration) combat.crush = undefined
-  if (combat.pull && ++combat.pull.age >= pull.duration) combat.pull = undefined
   if (combat.rivalCrush && ++combat.rivalCrush.age >= crush.duration) combat.rivalCrush = undefined
   if (combat.rune && ++combat.rune.age >= runeSpells[combat.rune.mage].duration) combat.rune = undefined
   if (combat.rivalRune && ++combat.rivalRune.age >= runeSpells[combat.rivalRune.mage].duration) combat.rivalRune = undefined
@@ -539,6 +543,7 @@ function advanceCombat(combat: Combat, player: Player, aim?: Aim) {
   advanceBolts(combat, player)
   if (!combat.playerHealth && !combat.duelist) return false
   if (!combat.duelist) updateOpponents(combat, player)
+  if (combat.forceWaves.length) advanceForceWaves(combat)
   resolveCrushes(combat, player)
   applyWaves(combat, player)
   updateRupture(combat, aim)
@@ -551,7 +556,7 @@ function advanceCombat(combat: Combat, player: Player, aim?: Aim) {
   combat.buffered = 0
   combat.primaryAge = 0
   combat.cooldown = Math.round(combat.kit.attack.cooldown / step)
-  if (combat.arena === courtyard) castPull(combat, player, aim)
+  if (combat.arena === courtyard) combat.forceWaves.push(launchForceWave(player, aim))
   else if (combat.mage === 'Battlemage') combat.crush = targetCrush(player, aim, activeEnemies(combat))
   else fire(combat, player.position, aim, combat.mage === 'Pyromancer' ? 'ember' : 'bolt')
   return true

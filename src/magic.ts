@@ -3,7 +3,7 @@ import { fireball, impactDuration, rupture, slam, type Combat, type GroundTarget
 import { step } from './movement'
 import { type Arena, type Vector } from './arena'
 import { type Enemy } from './opponents'
-import { crush, pull, type Crush } from './spells'
+import { crush, forceWave, type Crush, type ForceWave } from './spells'
 import { gold, mesh, ring } from './shapes'
 
 const aqua = 0x53ffed
@@ -444,29 +444,57 @@ function clashMagic(scene: THREE.Scene) {
   }
 }
 
-function pullMagic(scene: THREE.Scene) {
+const waveTexture = texture(ctx => {
+  const gradient = ctx.createLinearGradient(0, -128, 0, 128)
+  gradient.addColorStop(0, '#ffffff00')
+  gradient.addColorStop(0.45, '#ffffff32')
+  gradient.addColorStop(0.5, '#ffffffaa')
+  gradient.addColorStop(0.55, '#ffffff32')
+  gradient.addColorStop(1, '#ffffff00')
+  ctx.fillStyle = gradient
+  ctx.fillRect(-128, -128, 256, 256)
+  ctx.strokeStyle = '#ffffffcc'
+  ctx.lineWidth = 2
+  for (const y of [-96, -50, 0, 50, 96]) {
+    ctx.beginPath()
+    ctx.moveTo(-128, 0)
+    ctx.quadraticCurveTo(0, y * 2, 128, 0)
+    ctx.stroke()
+  }
+})
+
+function forceWaveMagic(scene: THREE.Scene) {
   const group = new THREE.Group()
   scene.add(group)
-  const pulse = light(group, seal, aqua, 1)
-  const stream = Array.from({ length: 10 }, () => light(group, halo, aqua, 0.6))
-  const origin = new THREE.Vector3()
-  const point = new THREE.Vector3()
-  return (cast: Combat['pull']) => {
-    group.visible = !!cast
-    if (!cast) return
-    origin.copy(cast.origin)
-    point.copy(cast.point)
-    const t = cast.age / pull.duration
-    pulse.position.lerpVectors(point, origin, t * 0.4)
-    pulse.scale.setScalar((1 - t) * (cast.hit ? 2.4 : 1.2))
-    pulse.material.rotation = -t * 3
-    pulse.material.opacity = 1 - t
-    stream.forEach((spark, i) => {
-      const progress = t + (1 - t) * i / stream.length
-      spark.visible = cast.hit
-      spark.position.lerpVectors(point, origin, progress)
-      spark.position.y += Math.sin(Math.PI * progress) * 0.45
-      spark.material.opacity = (1 - t) * 0.85
+  const sheet = new THREE.PlaneGeometry(forceWave.width, forceWave.height, 32, 12)
+  const positions = sheet.attributes.position
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i) / (forceWave.width / 2)
+    const y = positions.getY(i) / (forceWave.height / 2)
+    positions.setZ(i, -0.5 * x * x - 0.25 * y * y)
+  }
+  const material = new THREE.MeshBasicMaterial({
+    map: waveTexture, color: aqua, side: THREE.DoubleSide,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  })
+  group.add(new THREE.Mesh(sheet, material))
+  const sigil = light(group, seal, gold, 0.86)
+  const sparks = motes(group, 16)
+  const toward = new THREE.Vector3()
+  return (wave?: ForceWave) => {
+    group.visible = !!wave
+    if (!wave) return
+    group.position.copy(wave.origin).addScaledVector(wave.direction, wave.distance)
+    group.lookAt(toward.copy(group.position).add(wave.direction))
+    const fade = Math.min(1, (forceWave.reach - wave.distance) / 0.9)
+    material.opacity = fade
+    sigil.material.opacity = 0.7 * fade
+    sigil.material.rotation = wave.distance * 0.36
+    sparks.forEach((spark, i) => {
+      const t = (wave.distance * 0.25 + i / sparks.length) % 1
+      const x = (i % 2 ? 1 : -1) * t
+      spark.position.set(x * forceWave.width / 2, 0.42 * Math.sin(i * 5 + t * 4), -0.5 * t * t)
+      spark.scale.set(0.032, 0.032, 0.22).multiplyScalar(Math.sin(Math.PI * t) * fade)
     })
   }
 }
@@ -478,7 +506,7 @@ export function spellEffects(scene: THREE.Scene, camera: THREE.Camera) {
   const drawEscape = escapeMagic(scene)
   const drawFire = fireMagic(scene)
   const drawCrush = crushMagic(scene)
-  const drawPull = pullMagic(scene)
+  const waves: ReturnType<typeof forceWaveMagic>[] = []
   const drawRivalCrush = crushMagic(scene, true)
   const drawSlam = slamMagic(scene)
   const drawClash = clashMagic(scene)
@@ -494,7 +522,8 @@ export function spellEffects(scene: THREE.Scene, camera: THREE.Camera) {
     drawCounter(combat.counter, !!combat.duelist)
     drawFire(combat)
     drawCrush(combat.crush)
-    drawPull(combat.pull)
+    while (waves.length < combat.forceWaves.length) waves.push(forceWaveMagic(scene))
+    waves.forEach((draw, i) => draw(combat.forceWaves[i]))
     drawRivalCrush(combat.rivalCrush)
     drawSlam(combat.shockwave)
     drawClash(combat.clash)
