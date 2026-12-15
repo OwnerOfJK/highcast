@@ -93,7 +93,7 @@ function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value))
 }
 
-export function approachOpponent(start: Vector, opponent: Vector, arena: Arena, flank = 0) {
+export function approachOpponent(start: Vector, opponent: Vector, arena: Arena) {
   const { platforms, solids, obstacles } = arena
   const offset = difference(opponent, start)
   const horizontal = Math.hypot(offset.x, offset.z)
@@ -101,7 +101,7 @@ export function approachOpponent(start: Vector, opponent: Vector, arena: Arena, 
   const support = firstHit(opponent, down, solids)?.box
   if (!support) return
   const elevated = platforms.includes(support)
-  if (!flank && (!elevated || start.y === opponent.y) && horizontal <= settings.arrivalDistance + 1e-8) return
+  if ((!elevated || start.y === opponent.y) && horizontal <= settings.arrivalDistance + 1e-8) return
   const { min, max } = support
 
   function approach(angle: number) {
@@ -124,9 +124,9 @@ export function approachOpponent(start: Vector, opponent: Vector, arena: Arena, 
     return landingPath(start, end, settings.opponentRange, obstacles)
   }
 
-  const heading = Math.atan2(offset.x, offset.z) + flank * Math.PI / 2
+  const heading = Math.atan2(offset.x, offset.z)
   const direct = approach(heading)
-  if (direct || !elevated || flank) return direct
+  if (direct || !elevated) return direct
   for (let degrees = 5; degrees <= 90; degrees += 5) {
     const turn = degrees * Math.PI / 180
     const path = approach(heading + turn) ?? approach(heading - turn)
@@ -148,9 +148,9 @@ function approachPlatform(start: Vector, { min, max }: Box, point: Vector, arena
 }
 
 export type BurstTarget =
-  | { kind: 'platform' | 'anchor' | 'vault'; path: Vector[] }
-  | { kind: 'opponent'; path: Vector[]; opponent: Vector; flank?: number }
-  | { kind: 'circle' | 'retreat'; path: Vector[]; side: number }
+  | { kind: 'platform'; path: Vector[]; side?: number }
+  | { kind: 'anchor' | 'vault' | 'retreat'; path: Vector[] }
+  | { kind: 'opponent'; path: Vector[]; opponent: Vector }
 
 export type Mobility = BurstTarget
   | { kind: 'backdraft'; direction: Vector }

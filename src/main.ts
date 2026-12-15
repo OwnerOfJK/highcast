@@ -115,7 +115,7 @@ gui.add(settings, 'burst', 20, 75, 0.25).name('Burst speed')
 gui.add(settings, 'opponentRange', 8, 40, 0.5).name('Opponent range')
 gui.add(propulsion, 'opponentAngle', 4, 30, 1).name('Court rival (°)')
 gui.add(propulsion, 'ledgeAngle', 4, 25, 1).name('Court ledge (°)')
-gui.add(propulsion, 'stepDistance', 3, 10, 0.5).name('Court side step (m)')
+gui.add(propulsion, 'retreatDistance', 3, 10, 0.5).name('Court retreat (m)')
 gui.add(settings, 'assist', 0, 3, 0.05).name('Edge assist (m)')
 gui.add(settings, 'arrivalDistance', 1.5, 4, 0.1).name('Stop distance (m)')
 gui.add(settings, 'tolerance', 0, 0.6, 0.05).name('Opponent margin (m)')
@@ -256,7 +256,7 @@ function movementLock(aim: Aim) {
     const forward = Number(keys.has('KeyW')) - Number(keys.has('KeyS'))
     const opponent = combat.opponent.position
     focus = findFocus(player, aim, opponent, focus)
-    return propulsionTarget(player, focus, opponent, forward, strafe)
+    return propulsionTarget(player, focus, opponent, { forward, side: strafe, yaw: aim.yaw })
   }
   const targets = activeEnemies(combat).map(enemy => enemy.position)
   return mobilityTarget(player, combat.mage, aim, targets, strafe, combat.rune?.anchor)
@@ -298,7 +298,7 @@ function showCharges(actor: Player, diamonds: NodeListOf<HTMLSpanElement>) {
   })
 }
 
-function showRound() {
+function showRound(ledge?: Vector) {
   const { result, opponent, hazard, mark, duelist } = combat
   const rival = arena === duel || arena === hunt
   const healthLabel = opponent.role + ' · ' + opponent.health + ' HP'
@@ -320,8 +320,10 @@ function showRound() {
     if (objective.textContent !== goal) objective.textContent = goal
   }
   if (duelist) showCharges(opponent, rivalPips)
-  const angle = active && rival ? view.offscreenDirection(opponent.position) : undefined
+  const point = rival ? opponent.position : ledge
+  const angle = active && point ? view.offscreenDirection(point) : undefined
   bearing.hidden = angle === undefined
+  bearing.classList.toggle('ledge', !!ledge)
   if (angle !== undefined) bearing.style.rotate = angle + 'rad'
   warning.hidden = true
   runeWarning.hidden = true
@@ -381,12 +383,11 @@ function signatureLabel() {
 }
 
 function routeLabel(target: Mobility) {
-  if (target.kind === 'platform') return 'Ledge'
-  if (target.kind === 'opponent') {
-    if (!target.flank) return 'Approach'
-    return target.flank > 0 ? 'Flank right' : 'Flank left'
+  if (target.kind === 'platform') {
+    if (!target.side) return 'Ledge'
+    return target.side > 0 ? 'Right ledge' : 'Left ledge'
   }
-  if (target.kind === 'circle') return target.side > 0 ? 'Circle right' : 'Circle left'
+  if (target.kind === 'opponent') return 'Approach'
   if (target.kind === 'retreat') return 'Retreat'
   return 'Vault'
 }
@@ -397,7 +398,7 @@ function updateHud(aim: ReturnType<typeof view.render>) {
   const court = player.arena === courtyard
   crosshair.classList.toggle('assisted', !placing && kind === 'platform')
   crosshair.classList.toggle('anchor', !placing && (kind === 'anchor' || kind === 'orbit'))
-  crosshair.classList.toggle('opponent', !placing && (kind === 'opponent' || kind === 'vault' || kind === 'circle' || kind === 'retreat'))
+  crosshair.classList.toggle('opponent', !placing && (kind === 'opponent' || kind === 'vault' || kind === 'retreat'))
   crosshair.classList.toggle('snapped', !!preview?.snapped)
   crosshair.classList.toggle('targeting', !!plan || !!preview)
   const crushTarget = !court && combat.mage === 'Battlemage' && !placing && targetCrush(player, aim, activeEnemies(combat))
@@ -446,7 +447,7 @@ function updateHud(aim: ReturnType<typeof view.render>) {
   if (health.textContent !== hp) health.textContent = hp
   life.style.width = combat.playerHealth / maxHealth * 100 + '%'
   vignette.style.opacity = String(combat.damageFlash / damageFlashDuration)
-  showRound()
+  showRound(target?.kind === 'platform' && target.side ? target.path.at(-1) : undefined)
 }
 
 let lastFrame = performance.now()

@@ -8,12 +8,12 @@ The prototype is a **solo browser playground**. Free Practice opens on the exper
 
 The open courtyard tests whether you can keep watching your opponent while choosing where to move. A gold marker previews a combat destination. A mint marker previews a ledge. Look roughly toward either one and press Space. The camera stays under your control, and your landing stays fixed if the opponent moves. A blocked route costs nothing.
 
-| Input while facing the dummy | Movement |
+| Input | Movement |
 | --- | --- |
-| Space or W + Space | Close to about 2.5 m. Tap Space again in flight to vault over the dummy. |
-| A or D + Space | Circle left or right at the current distance. |
-| W + A or D + Space | Close on the chosen flank. |
-| S + Space | Retreat 6 m. |
+| Space or W + Space | Fly to the aimed ledge or close to about 2.5 m from the dummy. Tap Space again during an approach to vault. |
+| A or D + Space | Fly to the nearest reachable ledge on the camera’s left or right, even when moving diagonally or looking at the dummy. A mint arrow points to offscreen landings. If no ledge qualifies, keep the charge. |
+| S + Space | Retreat 6 m from the targeted dummy. |
+| Shift + direction | Roll to dodge on the ground. |
 
 **Left click** casts Gravitational Pull. Mint brackets indicate a clear shot within 8 m. Pull deals 10 damage and draws the dummy up to 2.5 m toward you without interrupting its cast. The cooldown is 3 seconds.
 

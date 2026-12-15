@@ -18,7 +18,7 @@ function court(index = 0) {
   const aim = { eye, direction: new Vector3(0, 0, -1).applyEuler(rotation), yaw: start.yaw }
   function burst(forward = 0, side = 0) {
     const focus = findFocus(player, aim, enemy.position)
-    simulate(player, idle, propulsionTarget(player, focus, enemy.position, forward, side))
+    simulate(player, idle, propulsionTarget(player, focus, enemy.position, { forward, side, yaw: aim.yaw }))
   }
   function advance(ticks: number) {
     for (let i = 0; i < ticks; i++) {
@@ -26,25 +26,33 @@ function court(index = 0) {
       updateCombat(combat, player, aim)
     }
   }
-  return { player, enemy, combat, burst, advance }
+  return { player, enemy, aim, combat, burst, advance }
 }
 
-it('circles at the current range, flanks into melee or backs away from the same soft lock', () => {
-  const circle = court()
-  circle.burst(0, -1)
-  circle.advance(35)
-  const { x, z } = circle.player.position
-  expect(x).toBeLessThan(-5)
-  expect(Math.hypot(x, z)).toBeCloseTo(15)
-  const flank = court()
-  flank.burst(1, 1)
-  flank.advance(90)
-  expect(flank.player.position.x).toBeCloseTo(2.5)
-  expect(flank.player.position.z).toBeCloseTo(0)
-  const retreat = court()
-  retreat.burst(-1)
-  retreat.advance(30)
-  expect(retreat.player.position.z).toBeCloseTo(21)
+it('takes the nearest right ledge while aiming at the dummy and keeps the charge at the edge of the court', () => {
+  const { player, burst, advance } = court()
+  burst(0, 1)
+  advance(90)
+  expect(player.position).toEqual({ x: 11, y: 3, z: 4 })
+  expect(player.grounded).toBe(true)
+  burst(1, 1)
+  advance(90)
+  expect(player.position).toEqual({ x: 21, y: 5, z: -2 })
+  advance(player.rechargeTicks)
+  const charges = player.charges
+  burst(0, 1)
+  expect(player.charges).toBe(charges)
+  expect(player.path).toHaveLength(0)
+})
+
+it('uses camera left even when the dummy is out of sight', () => {
+  const { player, aim, burst, advance } = court(2)
+  aim.yaw += Math.PI
+  aim.direction.set(0, 0, 1)
+  aim.eye.set(0, 2, 2)
+  burst(0, -1)
+  advance(90)
+  expect(player.position).toEqual({ x: 11, y: 3, z: 4 })
 })
 
 it('commits to an early dive on approach and pays both cooldowns on a miss', () => {

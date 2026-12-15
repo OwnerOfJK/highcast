@@ -64,7 +64,7 @@ export function setupRoster(onChange: () => void) {
     loadout.innerHTML = actions.map((action, i) =>
       `<div><kbd>${inputs[i]}</kbd> ${action}<span>${notes[i]}</span></div>`).join('')
     hint.textContent = court
-      ? 'Space closes in. Add A/D to circle, W+A/D to flank or S to retreat. Press T for the balcony, then Space and RMB over the dummy.'
+      ? 'A/D + Space flies to the nearest ledge on that side. Shift rolls. Space closes in, S + Space retreats. Press RMB in flight to dive.'
       : tactics[mage]
   }
   return { picks, show }
