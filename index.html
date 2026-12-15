@@ -38,10 +38,10 @@
     <div id="prompt">
       <small>Highcast</small>
       <nav aria-label="Choose mode">
-        <label><input type="radio" name="arena"><kbd>1</kbd> Free Practice <span>Train with a dummy</span></label>
+        <label><input type="radio" name="arena" checked><kbd>1</kbd> Free Practice <span>Train with a dummy</span></label>
         <label><input type="radio" name="arena"><kbd>2</kbd> The Gauntlet <span>Survive three wizards</span></label>
         <label><input type="radio" name="arena"><kbd>3</kbd> The Hunt <span>Defeat the runner</span></label>
-        <label><input type="radio" name="arena" checked><kbd>4</kbd> The Duel <span>Choose your rival</span></label>
+        <label><input type="radio" name="arena"><kbd>4</kbd> The Duel <span>Choose your rival</span></label>
       </nav>
       <section id="roster">
         <div id="playerPick" role="radiogroup" aria-label="Your wizard"><small>You</small></div>
@@ -52,7 +52,10 @@
       <button>Click to enter</button>
       <div class="controls"><kbd>WASD</kbd> Move <kbd>Mouse</kbd> Aim <kbd>Shift</kbd> Roll <kbd>R</kbd> Reset <kbd>Esc</kbd> Select wizard</div>
     </div>
-    <div id="shortcuts"><div><kbd>M</kbd> <span>Attacking</span> <kbd>T</kbd> Spawn</div><kbd>1–4</kbd> Mode <kbd>R</kbd> Reset <kbd>Esc</kbd> Pause</div>
+    <div id="shortcuts">
+      <div><kbd>M</kbd> <span>Attacking</span> <kbd>T</kbd> Spawn <kbd>C</kbd> <span id="cooldowns">Cooldowns on</span></div>
+      <kbd>1–4</kbd> Mode <kbd>R</kbd> Reset <kbd>Esc</kbd> Pause
+    </div>
     <output hidden></output>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -3,7 +3,7 @@ import { fireball, impactDuration, rupture, slam, type Combat, type GroundTarget
 import { step } from './movement'
 import { type Arena, type Vector } from './arena'
 import { type Enemy } from './opponents'
-import { crush, type Crush } from './spells'
+import { crush, pull, type Crush } from './spells'
 import { gold, mesh, ring } from './shapes'
 
 const aqua = 0x53ffed
@@ -444,6 +444,33 @@ function clashMagic(scene: THREE.Scene) {
   }
 }
 
+function pullMagic(scene: THREE.Scene) {
+  const group = new THREE.Group()
+  scene.add(group)
+  const pulse = light(group, seal, aqua, 1)
+  const stream = Array.from({ length: 10 }, () => light(group, halo, aqua, 0.6))
+  const origin = new THREE.Vector3()
+  const point = new THREE.Vector3()
+  return (cast: Combat['pull']) => {
+    group.visible = !!cast
+    if (!cast) return
+    origin.copy(cast.origin)
+    point.copy(cast.point)
+    const t = cast.age / pull.duration
+    pulse.position.lerpVectors(point, origin, t * 0.4)
+    pulse.scale.setScalar((1 - t) * (cast.hit ? 2.4 : 1.2))
+    pulse.material.rotation = -t * 3
+    pulse.material.opacity = 1 - t
+    stream.forEach((spark, i) => {
+      const progress = t + (1 - t) * i / stream.length
+      spark.visible = cast.hit
+      spark.position.lerpVectors(point, origin, progress)
+      spark.position.y += Math.sin(Math.PI * progress) * 0.45
+      spark.material.opacity = (1 - t) * 0.85
+    })
+  }
+}
+
 export function spellEffects(scene: THREE.Scene, camera: THREE.Camera) {
   const drawRupture = ruptureMagic(scene)
   const drawHazard = ruptureMagic(scene, true)
@@ -451,6 +478,7 @@ export function spellEffects(scene: THREE.Scene, camera: THREE.Camera) {
   const drawEscape = escapeMagic(scene)
   const drawFire = fireMagic(scene)
   const drawCrush = crushMagic(scene)
+  const drawPull = pullMagic(scene)
   const drawRivalCrush = crushMagic(scene, true)
   const drawSlam = slamMagic(scene)
   const drawClash = clashMagic(scene)
@@ -466,6 +494,7 @@ export function spellEffects(scene: THREE.Scene, camera: THREE.Camera) {
     drawCounter(combat.counter, !!combat.duelist)
     drawFire(combat)
     drawCrush(combat.crush)
+    drawPull(combat.pull)
     drawRivalCrush(combat.rivalCrush)
     drawSlam(combat.shockwave)
     drawClash(combat.clash)

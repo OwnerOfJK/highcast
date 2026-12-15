@@ -2,7 +2,26 @@
 
 The long-term goal is an online duel between two wizards in a vertical arena. Players win openings by anticipating where their opponent will move, dodging attacks and choosing where to land.
 
-The prototype is a **solo browser playground**. Choose a Battlemage, Pyromancer or Stormcaller in any arena. The Duel opens by default. Choose your wizard and a computer-controlled opponent independently to try all nine matchups, including mirrors.
+The prototype is a **solo browser playground**. Free Practice opens on the experimental Battlemage. Press 4 for The Duel, where you can choose your wizard and opponent independently to try all nine matchups, including mirrors.
+
+## Battlemage experiment in Free Practice
+
+The open courtyard tests whether you can keep watching your opponent while choosing where to move. A gold marker previews a combat destination. A mint marker previews a ledge. Look roughly toward either one and press Space. The camera stays under your control, and your landing stays fixed if the opponent moves. A blocked route costs nothing.
+
+| Input while facing the dummy | Movement |
+| --- | --- |
+| Space or W + Space | Close to about 2.5 m. Tap Space again in flight to vault over the dummy. |
+| A or D + Space | Circle left or right at the current distance. |
+| W + A or D + Space | Close on the chosen flank. |
+| S + Space | Retreat 6 m. |
+
+**Left click** casts Gravitational Pull. Mint brackets indicate a clear shot within 8 m. Pull deals 10 damage and draws the dummy up to 2.5 m toward you without interrupting its cast. The cooldown is 3 seconds.
+
+**Right click** casts Ground Slam. It deals 32 damage within 3.5 m, interrupts, pushes and blocks incoming spells. During Propulsion it turns your flight straight down and triggers on the first surface you hit. This Comet costs one Propulsion charge and the full 6-second Slam cooldown, even on a miss. You can spend the other charge after landing.
+
+Propulsion has two charges, refilling one every 5 seconds. Roll recharges in 3 seconds. Q is unassigned. The other modes use the standard kits below.
+
+**Try it.** Press T once for the high balcony. Press Space to cross, then right-click over the dummy when the cue turns gold. Press T again for a close start, pull the dummy toward you and Slam when it reaches the inner ring. R retries the current start.
 
 ## What a fight should feel like
 
@@ -10,7 +29,7 @@ A Pyromancer raises a wall behind you. You can spend Ground Slam to block the in
 
 The same floating runes give each wizard a different way to control the fight. The Battlemage changes where an opponent lands. The Pyromancer makes crossing a line dangerous. The Stormcaller moves the line through an opponent.
 
-## Controls
+## Standard controls
 
 | Input | Battlemage | Pyromancer | Stormcaller |
 | --- | --- | --- | --- |
@@ -89,7 +108,9 @@ Select a mode before entering or switch with 1–4 at any time. Esc pauses comba
 
 ### 1 · Free Practice
 
-In the original training court, press T to cycle between the floor and two elevated starts.
+Press **C** to toggle spell cooldowns and unlimited mobility charges for any wizard. Switching cooldowns off immediately refills spells without resetting the fight. Cast times, Roll and dummy attacks keep their usual timing. The setting persists across resets and only applies to Free Practice.
+
+Press **T** to cycle starts and **M** to change dummy behavior. The Battlemage uses the experimental courtyard above. The Pyromancer and Stormcaller use the original training court with floating runes.
 
 **Attacking** is the default. The stationary dummy fires every 2 seconds. It locks onto your position when the warning rune appears, 600 ms before release. Move out of the line of fire, roll through the bolt or take cover. Each bolt travels at 17 m/s and deals 15 damage. You start with 100 HP. Press R to retry immediately, including after defeat.
 

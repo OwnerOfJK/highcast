@@ -293,6 +293,7 @@ output { top: 18vh; left: 3vw; font: 13px/1.6 monospace; white-space: pre; }
   letter-spacing: 0.1em;
 }
 #crosshair.detonate + #spellCue { color: #ffe49f; }
+#spellCue.ready { color: #271a2d; background: var(--gold); }
 #spellCue:not([hidden]) ~ #hover { top: calc(50% + 83px); }
 #crosshair.crush::before {
   content: '';

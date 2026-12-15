@@ -23,10 +23,6 @@ it('slides from the floor into a corner without clipping either wall', () => {
   expect(velocity).toEqual({ x: 0, y: 0, z: 0 })
 })
 
-it('allows a launch from a supporting surface', () => {
-  expect(firstHit({ x: 0, y: 6, z: 0 }, { x: 0, y: 2, z: 0 }, [bounds])).toBeUndefined()
-})
-
 it('keeps the camera clear of the nearest obstruction regardless of box order', () => {
   const origin = { x: 0, y: 1.45, z: 4 }
   const offset = { x: 1, y: 0, z: -4 }

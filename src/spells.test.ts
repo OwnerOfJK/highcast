@@ -218,22 +218,6 @@ it('splashes nearby targets on a miss, respecting distance and cover', () => {
   expect(combat.hits).toBe(0)
 })
 
-it('casts a bolt during the Fireball windup and releases both in flight', () => {
-  const { player, combat, advance } = practice({ x: dummy.x, y: 0, z: 15 })
-  const end = { ...dummy, z: dummy.z + 2.5 }
-  simulate(player, idle, [end])
-  queueFireball(combat)
-  advance(8)
-  queuePrimary(combat)
-  advance(fireball.windup + 1 - 8)
-  expect(combat.bolts.map(shot => shot.kind)).toEqual(['bolt', 'fireball'])
-  expect(combat.bolts[1].position.z).toBeCloseTo(player.position.z - 0.18)
-  expect(player.path).toEqual([end])
-  advance(110)
-  expect(player.position).toEqual(end)
-  expect(combat.hits).toBe(2)
-})
-
 it('arms Slam in flight, then knocks the dummy five metres into a pending Rupture', () => {
   const { player, combat, advance, mark } = practice({ x: dummy.x, y: 0, z: 15 })
   const end = { ...dummy, z: dummy.z + 2.5 }

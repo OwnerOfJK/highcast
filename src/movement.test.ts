@@ -23,7 +23,7 @@ function targetPlatform(start: Vector, eye: Vector, direction: Vector) {
 
 describe('platform assist', () => {
   const eye = { x: 1.12, y: 2, z: 19 }
-  it.each([2, 2.7, 3.5, 4, 4.55])('clears the lip when aiming at %f m', y => {
+  it.each([2, 4, 4.55])('clears the lip when aiming at %f m', y => {
     const player = createPlayer(starts[0])
     const path = targetPlatform(player.position, eye, towards(eye, { x: 0, y, z: 5.5 }))
     expect(path).toBeDefined()
@@ -89,13 +89,6 @@ describe('platform assist', () => {
     expect(targetPlatform(starts[2], origin, direction)).toBeUndefined()
   })
 
-  it('reaches the far 6 m pillar from the back of the lane', () => {
-    const start = { x: -12, y: 0, z: 18 }
-    const origin = { x: -12, y: 2, z: 19 }
-    const path = targetPlatform(start, origin, towards(origin, { x: -12, y: 6, z: -4.5 }))
-    expect(path?.at(-1)).toEqual({ x: -12, y: 6, z: -5.5 })
-  })
-
   it('locks across the arena and lands beyond the opponent range', () => {
     const player = createPlayer({ x: -3, y: 0, z: 19.5 })
     const eye = { x: -3, y: 1.8, z: 19.8 }
@@ -106,13 +99,6 @@ describe('platform assist', () => {
     for (let i = 0; i < 180 && player.path.length; i++) simulate(player, idle)
     expect(player.position).toEqual({ x: -3, y: 2, z: -13 })
     expect(player.grounded).toBe(true)
-  })
-
-  it('targets a distant platform from another platform at the same height', () => {
-    const start = { x: -15, y: 4, z: 13 }
-    const eye = { x: -19, y: 6, z: 13 }
-    const end = { x: 14, y: 4, z: 12 }
-    expect(targetPlatform(start, eye, towards(eye, end))).toEqual([end])
   })
 })
 

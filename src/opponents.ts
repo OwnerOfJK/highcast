@@ -1,10 +1,15 @@
-import { duel, gauntlet, hunt, type Arena, type Vector } from './arena'
+import { courtyard, duel, gauntlet, hunt, perch, type Arena, type Vector } from './arena'
 import { firstHit } from './collision'
 import type { Combat } from './combat'
 import { advanceDash, createPlayer, landingPath, movePushed, step, type Player } from './movement'
 import { createMark, kits, slam, type Mage } from './spells'
 
 export const dummy = { x: 5.2, y: 0, z: -6.5 }
+const courtDummy = { x: 0, y: 0, z: 0 }
+const courtPatrol = [
+  perch(courtyard.platforms[4]), perch(courtyard.platforms[6]), courtDummy,
+  perch(courtyard.platforms[5]), perch(courtyard.platforms[7]), courtDummy,
+]
 export const maxHealth = 100
 export const windupTicks = Math.round(0.6 / step)
 export const escapeCueTicks = Math.round(0.55 / step)
@@ -18,7 +23,7 @@ const patrol = [
   dummy,
 ]
 const exits = [
-  ...hunt.platforms.map(({ min, max }) => ({ x: (min.x + max.x) / 2, y: max.y, z: (min.z + max.z) / 2 })),
+  ...hunt.platforms.map(perch),
   { x: 0, y: 0, z: -14 }, { x: 0, y: 0, z: 14 },
   { x: 14, y: 0, z: 0 }, { x: -14, y: 0, z: 0 }, { x: 0, y: 0, z: 0 },
 ]
@@ -54,7 +59,7 @@ export function opponents(arena: Arena, rival: Mage) {
   ]
   if (arena === hunt) return [wizard(arena, 'Runner', exits[0], 1.8)]
   if (arena === duel) return [wizard(arena, rival, { x: 0, y: 0, z: -12 }, 1.1)]
-  return [wizard(arena, 'Dummy', dummy, 2)]
+  return [wizard(arena, 'Dummy', arena === courtyard ? courtDummy : dummy, 2)]
 }
 
 function markGround(combat: Combat, position: Vector) {
@@ -119,9 +124,10 @@ function shoot(combat: Combat, caster: Enemy, player: Player) {
   caster.lockedAim = undefined
   caster.shotsFired++
   if (caster.role !== 'Dummy' || combat.mode !== 'Mobile' || !caster.grounded || caster.pushRemaining || caster.shotsFired % 2) return
-  for (let i = 0; i < patrol.length; i++) {
-    const path = landingPath(caster.position, patrol[caster.waypoint], Infinity, caster.arena.enemyObstacles)
-    caster.waypoint = (caster.waypoint + 1) % patrol.length
+  const route = caster.arena === courtyard ? courtPatrol : patrol
+  for (let i = 0; i < route.length; i++) {
+    const path = landingPath(caster.position, route[caster.waypoint], Infinity, caster.arena.enemyObstacles)
+    caster.waypoint = (caster.waypoint + 1) % route.length
     if (path) {
       caster.path = path
       return

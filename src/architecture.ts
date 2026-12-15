@@ -1,6 +1,7 @@
 import * as THREE from 'three'
-import { cathedralRows, chandeliers, duel, gauntlet, hunt, type Arena, type Box } from './arena'
+import { cathedralRows, chandeliers, courtyard, duel, gauntlet, hunt, perch, type Arena, type Box } from './arena'
 import { block, gold, mesh, mint, ring } from './shapes'
+import { pull, slam } from './spells'
 
 const brass = 0xc98e51
 const night = 0x21233d
@@ -32,12 +33,25 @@ function floor(group: THREE.Group, arena: Arena) {
     ctx.translate(scale * width / 2, scale * depth / 2)
     ctx.scale(scale, scale)
     if (arena === duel) return duelFloor(ctx)
-    ctx.fillStyle = arena === hunt ? '#263c5a' : '#42394f'
+    ctx.fillStyle = arena === courtyard ? '#324563' : arena === hunt ? '#263c5a' : '#42394f'
     ctx.fillRect(-width / 2, -depth / 2, width, depth)
     ctx.lineWidth = 0.045
     ctx.strokeStyle = '#18183199'
     for (let x = -24; x < 26; x += 2) {
-      for (let z = -24; z < 26; z += 2) ctx.strokeRect(x, z, 2, 2)
+      for (let z = -26; z < 26; z += 2) ctx.strokeRect(x, z, 2, 2)
+    }
+    if (arena === courtyard) {
+      for (const r of [slam.radius, pull.reach, 15]) {
+        ctx.strokeStyle = ctx.fillStyle = r === slam.radius ? '#ffc579' : r === pull.reach ? '#80e8db' : '#9b94b5'
+        ctx.lineWidth = 0.06
+        circle(ctx, r)
+        circle(ctx, r - 0.18)
+        for (let i = 0; i < 48; i++) {
+          ctx.rotate(Math.PI / 24)
+          ctx.fillRect(-0.04, r - 0.18, 0.08, i % 6 ? 0.18 : 0.54)
+        }
+      }
+      return
     }
     if (arena === gauntlet) {
       ctx.fillStyle = '#682f4a'
@@ -70,6 +84,41 @@ function floor(group: THREE.Group, arena: Arena) {
   const surface = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), new THREE.MeshStandardMaterial({ map }))
   surface.rotation.x = -Math.PI / 2
   group.add(surface)
+}
+
+export function buildCourtyard(group: THREE.Group) {
+  floor(group, courtyard)
+  const glass = stainedGlass(false)
+  for (const [i, wall] of courtyard.walls.entries()) {
+    const side = new THREE.Group()
+    group.add(side)
+    const { x, z } = perch(wall)
+    const width = i < 2 ? courtyard.width : courtyard.depth
+    side.position.set(x, 0, z)
+    side.rotation.y = [0, Math.PI, Math.PI / 2, -Math.PI / 2][i]
+    block(side, night, 0, 5, 0, width + 1, 10, 0.78)
+    block(side, stone, 0, 0.55, 0, width, 1.1, 0.94)
+    block(side, brass, 0, 1.1, 0, width, 0.1, 0.96)
+    block(side, gold, 0, 9.9, 0, width, 0.08, 0.96, false)
+    for (let j = 0; j <= 6; j++) {
+      const offset = (j - 3) * width / 6
+      block(side, stone, offset, 9, 0, 0.85, 18, 1)
+      block(side, brass, offset, 17.45, 0, 1, 0.28, 1)
+      block(side, gold, offset, 7.3, 0.5, 0.35, 0.35, 0.02, false).rotation.z = Math.PI / 4
+      if (j === 6) continue
+      const window = new THREE.Mesh(new THREE.PlaneGeometry(width / 7, 7.5), glass)
+      window.position.set(offset + width / 12, 13.75, 0)
+      side.add(window)
+    }
+  }
+  for (const platform of courtyard.platforms) {
+    gallery(group, platform)
+    if (platform.min.y > 0) continue
+    const { x, y, z } = perch(platform)
+    const { min, max } = platform
+    block(group, stone, x, (y - 0.95) / 2, z, max.x - min.x, y - 0.95, max.z - min.z)
+    block(group, brass, x, 0.15, z, max.x - min.x + 0.02, 0.3, max.z - min.z + 0.02)
+  }
 }
 
 function duelFloor(ctx: CanvasRenderingContext2D) {

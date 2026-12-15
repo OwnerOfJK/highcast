@@ -17,9 +17,11 @@ function rush(opponent = enemy) {
 }
 
 it('spends a second charge to vault above the locked opponent and land on the far side', () => {
-  const p = rush()
+  const target = { ...enemy }
+  const p = rush(target)
+  target.z -= 4
   for (let i = 0; i < 80; i++) simulate(p, idle)
-  const second = mobilityTarget(p, 'Battlemage', aim, [enemy], 0)
+  const second = mobilityTarget(p, 'Battlemage', aim, [target], 0)
   expect(second?.kind).toBe('vault')
   simulate(p, idle, second)
   expect(p.charges).toBe(0)
@@ -42,16 +44,6 @@ it('rejects a vault into the perimeter without spending the second charge', () =
   expect(p.approach).toEqual(opponent)
   expect(mobilityTarget(p, 'Battlemage', view, [opponent], 0)).toBeUndefined()
   expect(p.charges).toBe(1)
-})
-
-it('keeps the original vault destination when a rival runs beyond the lock', () => {
-  const target = { ...enemy }
-  const p = rush(target)
-  target.z -= 4
-  const vault = mobilityTarget(p, 'Battlemage', aim, [target], 0)
-  expect(vault?.kind).toBe('vault')
-  simulate(p, idle, vault)
-  expect(p.path.at(-1)).toEqual({ x: 0, y: 0, z: -14.5 })
 })
 
 it('launches backward relative to the camera and steers without turning the camera', () => {

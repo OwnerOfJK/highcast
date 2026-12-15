@@ -82,6 +82,32 @@ function ledge(x: number, y: number, z: number, width: number, depth: number, th
   return box(x, y - thickness, z, width, thickness, depth)
 }
 
+export const courtStarts = [
+  { x: 0, y: 0, z: 15, yaw: 0.075, pitch: -0.062 },
+  { x: 0, y: 8, z: 21, yaw: 0.025, pitch: -0.045 },
+  { x: 0, y: 0, z: 6, yaw: 0.188, pitch: -0.157 },
+]
+
+export const courtyard = room({
+  name: 'Free Practice', start: courtStarts[0],
+  width: 48, depth: 52, height: 20,
+  walls: [
+    box(0, 0, -26.5, 50, 20, 1), box(0, 0, 26.5, 50, 20, 1),
+    box(-24.5, 0, 0, 1, 20, 52), box(24.5, 0, 0, 1, 20, 52),
+  ],
+  platforms: [
+    ledge(0, 8, -22, 12, 8), ledge(0, 8, 22, 12, 8),
+    ledge(-21, 5, -2, 6, 12), ledge(21, 5, -2, 6, 12),
+    box(-11, 0, 4, 4, 3, 4), box(11, 0, 4, 4, 3, 4),
+    box(-11, 0, -10, 5, 6, 5), box(11, 0, -10, 5, 6, 5),
+  ],
+  cover: [], anchors: [],
+})
+
+export function perch({ min, max }: Box) {
+  return { x: (min.x + max.x) / 2, y: max.y, z: (min.z + max.z) / 2 }
+}
+
 export const cathedralRows = [-13, -1, 14]
 export const chandeliers = [ledge(0, 12.5, -11, 5.2, 5.2, 1.5), ledge(0, 10.5, 6, 5.2, 5.2, 1.5)]
 

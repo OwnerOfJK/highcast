@@ -1,4 +1,4 @@
-import { aimDistance, opponentBounds, practice, type Arena, type Box, type Vector } from './arena'
+import { aimDistance, courtyard, opponentBounds, practice, type Arena, type Box, type Vector } from './arena'
 import { expand, firstHit, move } from './collision'
 
 export const step = 1 / 120
@@ -27,11 +27,13 @@ export function createPlayer({ x, y, z }: Vector, arena = practice) {
     grounded: true,
     charges: 2,
     recharge: 0,
+    rechargeTicks: arena === courtyard ? Math.round(5 / step) : rechargeTicks,
     rollRemaining: 0,
     rollCooldown: 0,
     rollDirection: { x: 0, y: 0, z: 0 },
     invulnerable: false,
     path: [] as Vector[],
+    diving: false,
     approach: undefined as Vector | undefined,
     orbit: undefined as Orbit | undefined,
     backdraft: undefined as Backdraft | undefined,
@@ -91,7 +93,7 @@ function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value))
 }
 
-function approachOpponent(start: Vector, opponent: Vector, arena: Arena) {
+export function approachOpponent(start: Vector, opponent: Vector, arena: Arena, flank = 0) {
   const { platforms, solids, obstacles } = arena
   const offset = difference(opponent, start)
   const horizontal = Math.hypot(offset.x, offset.z)
@@ -99,7 +101,7 @@ function approachOpponent(start: Vector, opponent: Vector, arena: Arena) {
   const support = firstHit(opponent, down, solids)?.box
   if (!support) return
   const elevated = platforms.includes(support)
-  if ((!elevated || start.y === opponent.y) && horizontal <= settings.arrivalDistance + 1e-8) return
+  if (!flank && (!elevated || start.y === opponent.y) && horizontal <= settings.arrivalDistance + 1e-8) return
   const { min, max } = support
 
   function approach(angle: number) {
@@ -122,9 +124,9 @@ function approachOpponent(start: Vector, opponent: Vector, arena: Arena) {
     return landingPath(start, end, settings.opponentRange, obstacles)
   }
 
-  const heading = Math.atan2(offset.x, offset.z)
+  const heading = Math.atan2(offset.x, offset.z) + flank * Math.PI / 2
   const direct = approach(heading)
-  if (direct || !elevated) return direct
+  if (direct || !elevated || flank) return direct
   for (let degrees = 5; degrees <= 90; degrees += 5) {
     const turn = degrees * Math.PI / 180
     const path = approach(heading + turn) ?? approach(heading - turn)
@@ -147,7 +149,8 @@ function approachPlatform(start: Vector, { min, max }: Box, point: Vector, arena
 
 export type BurstTarget =
   | { kind: 'platform' | 'anchor' | 'vault'; path: Vector[] }
-  | { kind: 'opponent'; path: Vector[]; opponent: Vector }
+  | { kind: 'opponent'; path: Vector[]; opponent: Vector; flank?: number }
+  | { kind: 'circle' | 'retreat'; path: Vector[]; side: number }
 
 export type Mobility = BurstTarget
   | { kind: 'backdraft'; direction: Vector }
@@ -248,6 +251,7 @@ export function advanceDash(player: Player, speed: number) {
   }
   if (!path.length) {
     player.approach = undefined
+    player.diving = false
     velocity.x = velocity.y = velocity.z = 0
     player.grounded = !!firstHit(position, down, player.arena.obstacles)
   }
@@ -255,6 +259,7 @@ export function advanceDash(player: Player, speed: number) {
 
 export function cancelMotion(player: Player) {
   player.path = []
+  player.diving = false
   player.approach = undefined
   player.backdraft = undefined
   player.orbit = undefined
@@ -274,7 +279,7 @@ function beginMove(player: Player, action: Mobility) {
     if (player.orbit) releaseOrbit(player)
     return
   }
-  if (!player.charges) return
+  if (!player.charges || player.diving) return
   cancelMotion(player)
   player.charges--
   player.grounded = false
@@ -308,7 +313,7 @@ function swing(player: Player, orbit: Orbit) {
 export function simulate(player: Player, walk: Vector, launch?: Mobility | Vector[], roll?: Vector) {
   const { velocity } = player
   if (player.charges < 2) player.recharge++
-  if (player.recharge === rechargeTicks) {
+  if (player.recharge === player.rechargeTicks) {
     player.charges++
     player.recharge = 0
   }
@@ -336,7 +341,7 @@ export function simulate(player: Player, walk: Vector, launch?: Mobility | Vecto
     return
   }
   if (player.path.length) {
-    advanceDash(player, settings.burst)
+    advanceDash(player, player.diving ? settings.burst * 1.6 : settings.burst)
     return
   }
   if (player.hover > 0) {
@@ -348,7 +353,7 @@ export function simulate(player: Player, walk: Vector, launch?: Mobility | Vecto
   if (roll && (roll.x || roll.z) && player.grounded && !player.rollCooldown) {
     player.rollDirection = roll
     player.rollRemaining = rollTicks
-    player.rollCooldown = Math.round(0.75 / step)
+    player.rollCooldown = Math.round((player.arena === courtyard ? 3 : 0.75) / step)
   }
   if (player.rollRemaining) {
     player.invulnerable = player.rollRemaining > rollTicks - invulnerableTicks

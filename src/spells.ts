@@ -17,6 +17,8 @@ export const slam = {
   radius: 3.5, damage: 24, push: 5, blockTicks: Math.round(0.15 / step), duration: Math.round(0.3 / step),
   cooldown: Math.round(3 / step), missCooldown: Math.round(4.5 / step),
 }
+export const pull = { reach: 8, distance: 2.5, damage: 10, cooldown: 3, duration: Math.round(0.3 / step) }
+export const courtSlam = { ...slam, damage: 32, cooldown: Math.round(6 / step), missCooldown: Math.round(6 / step) }
 
 export const kits = {
   Battlemage: {
@@ -33,12 +35,25 @@ export const kits = {
   },
 }
 
+export const courtKit = { ...kits.Battlemage, primary: 'Gravitational Pull', attack: pull, tactical: '' }
 export type Mage = keyof typeof kits
 export type Aim = { eye: Vector; direction: Vector; yaw: number }
 export type Crush = { point: Vector; yaw: number; age: number }
 
 function chest(position: Vector) {
   return { ...position, y: position.y + 1.1 }
+}
+
+export function canPull(player: Player, { eye, direction }: Aim, opponent: Player) {
+  const origin = chest(player.position)
+  const target = chest(opponent.position)
+  const delta = difference(origin, target)
+  if (opponent.invulnerable || Math.hypot(delta.x, delta.y, delta.z) > pull.reach) return false
+  const sight = difference(eye, target)
+  const depth = sight.x * direction.x + sight.y * direction.y + sight.z * direction.z
+  const offset = difference(along(eye, direction, depth), target)
+  return depth > 0 && Math.hypot(offset.x, offset.y, offset.z) <= 1.2 &&
+    !firstHit(eye, sight, player.arena.solids) && !firstHit(origin, delta, player.arena.solids)
 }
 
 export function placeCrush(caster: Vector, target: Vector, arena: Arena): Crush {

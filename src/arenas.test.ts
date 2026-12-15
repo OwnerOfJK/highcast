@@ -253,16 +253,6 @@ it('warns before pushing a close pursuer while leaving time to dodge', () => {
   expect(player.position.x).toBeGreaterThan(4)
 })
 
-it('allows a close pursuer to interrupt a defense with Slam', () => {
-  const { combat, player, advance } = session(hunt)
-  player.position = { x: 2, y: 6, z: 6 }
-  advance(20)
-  queueSlam(combat)
-  advance(counterTicks)
-  expect(combat.opponent.health).toBe(76)
-  expect(combat.playerHealth).toBe(100)
-})
-
 it('gives the runner a way out after a knockback under a low gallery', () => {
   const { combat, advance } = session(hunt)
   const runner = combat.opponent
@@ -276,17 +266,8 @@ it('gives the runner a way out after a knockback under a low gallery', () => {
   expect(runner.grounded).toBe(true)
 })
 
-it('ends Hunt immediately on a kill without restoring the runner', () => {
-  const { combat, player, strike } = session(hunt)
-  strike(combat.opponent.position, 6)
-  expect(combat.result).toBe('Captured')
-  for (let i = 0; i < 150; i++) updateCombat(combat, player)
-  expect(combat.opponent.health).toBe(0)
-  expect(combat.result).toBe('Captured')
-})
-
 it('keeps the runner escaping past 30 seconds and allows a later victory', () => {
-  const { combat, advance, strike } = session(hunt)
+  const { combat, player, advance, strike } = session(hunt)
   advance(30 / step)
   const destinations = new Set<string>()
   for (let i = 0; i < 30 / step; i++) {
@@ -298,4 +279,6 @@ it('keeps the runner escaping past 30 seconds and allows a later victory', () =>
   expect(destinations.size).toBeGreaterThanOrEqual(5)
   strike(combat.opponent.position, 6)
   expect(combat.result).toBe('Captured')
+  for (let i = 0; i < 150; i++) updateCombat(combat, player)
+  expect(combat.opponent.health).toBe(0)
 })

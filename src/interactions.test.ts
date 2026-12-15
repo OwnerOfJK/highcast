@@ -323,6 +323,7 @@ it('interrupts the runner on the last tick of its counter', () => {
   queueSlam(combat)
   advance()
   expect(combat.opponent.counterIn).toBe(0)
+  expect(combat.opponent.health).toBe(100 - slam.damage)
   expect(combat.playerHealth).toBe(100)
   expect(combat.interrupted).toBe(true)
 })

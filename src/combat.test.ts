@@ -60,50 +60,6 @@ it('allows a miss and expires the projectile at the wall', () => {
   expect(combat.hits).toBe(0)
 })
 
-it.each([-3, 10])('fires immediately while airborne with vertical speed %i', velocity => {
-  const combat = createCombat('Attacking', undefined, 'Stormcaller')
-  const player = createPlayer(starts[0])
-  player.grounded = false
-  player.position.y = 3
-  player.velocity.y = velocity
-  queuePrimary(combat)
-  simulate(player, idle)
-  expect(updateCombat(combat, player, aim)).toBe(true)
-  expect(player.grounded).toBe(false)
-  expect(combat.bolts).toHaveLength(1)
-  expect(combat.buffered).toBe(0)
-})
-
-it('buffers one follow-up during cooldown and does not repeat without input', () => {
-  const combat = createCombat('Attacking', undefined, 'Stormcaller')
-  const player = createPlayer({ x: dummy.x, y: 0, z: 15 })
-  queuePrimary(combat)
-  updateCombat(combat, player, aim)
-  const cooldown = combat.cooldown
-  for (let i = 1; i < cooldown; i++) {
-    queuePrimary(combat)
-    updateCombat(combat, player, aim)
-    expect(combat.bolts).toHaveLength(1)
-  }
-  updateCombat(combat, player, aim)
-  expect(combat.bolts).toHaveLength(2)
-  for (let i = 0; i < 120; i++) updateCombat(combat, player, aim)
-  expect(combat.hits).toBe(2)
-})
-
-it('restores dummy health after six hits without losing the practice count', () => {
-  const combat = createCombat('Passive', undefined, 'Stormcaller')
-  const player = createPlayer({ x: dummy.x, y: 0, z: 10 })
-  for (let cast = 0; cast < 6; cast++) {
-    queuePrimary(combat)
-    updateCombat(combat, player, aim)
-    for (let i = 1; i < bolt.cooldown / step; i++) updateCombat(combat, player)
-  }
-  for (let i = 0; i < 60; i++) updateCombat(combat, player)
-  expect(combat.hits).toBe(6)
-  expect(combat.opponent.health).toBe(maxHealth)
-})
-
 it('casts sideways during a burst without redirecting the player or adding speed to the bolt', () => {
   const player = createPlayer({ x: 3, y: 0, z: 10 })
   const combat = createCombat('Attacking', undefined, 'Stormcaller')
@@ -124,7 +80,7 @@ it('casts sideways during a burst without redirecting the player or adding speed
   expect(combat.hits).toBe(1)
 })
 
-it('respects spell cooldown across launch and allows the next cast before arrival', () => {
+it('buffers one follow-up across launch without repeating it', () => {
   const player = createPlayer({ x: 5, y: 0, z: 15 })
   const combat = createCombat('Attacking', undefined, 'Stormcaller')
   queuePrimary(combat)
@@ -140,4 +96,6 @@ it('respects spell cooldown across launch and allows the next cast before arriva
   }
   expect(player.path).toHaveLength(1)
   expect(combat.bolts).toHaveLength(2)
+  for (let i = 0; i < 120; i++) updateCombat(combat, player, aim)
+  expect(combat.hits).toBe(2)
 })

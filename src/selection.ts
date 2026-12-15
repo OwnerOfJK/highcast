@@ -1,5 +1,5 @@
-import { duel, type Arena } from './arena'
-import { kits, type Mage } from './spells'
+import { courtyard, duel, type Arena } from './arena'
+import { courtKit, kits, type Mage } from './spells'
 
 const badges = {
   Battlemage: 'M16 2 28 8 26 21 16 30 6 21 4 8Z M16 7 22 15 16 23 10 15Z M4 8 10 15 M28 8 22 15',
@@ -50,17 +50,22 @@ export function setupRoster(onChange: () => void) {
   function show(arena: Arena) {
     opponent.hidden = arena !== duel
     const mage = picks.player
-    const kit = kits[mage]
-    const actions = [kit.primary, kit.signature, kit.tactical, kit.mobility]
-    const inputs = ['LMB', 'RMB', 'Q', 'Space']
+    const court = arena === courtyard
+    const kit = court ? courtKit : kits[mage]
+    const actions = [kit.primary, kit.signature, court ? 'Roll' : kit.tactical, kit.mobility]
+    const inputs = ['LMB', 'RMB', court ? 'Shift' : 'Q', 'Space']
+    const notes = court ? ['Draw closer · 8 m', 'Dive in flight', 'Dodge on foot', 'Look near a rival or ledge'] : tips[mage]
     document.querySelector('#charge strong')!.textContent = kit.mobility
     document.querySelector('#primary strong')!.textContent = kit.primary
     document.querySelector('#signature strong')!.textContent = kit.signature
     document.querySelector('#tactical strong')!.textContent = kit.tactical
+    document.querySelector<HTMLElement>('#tactical')!.hidden = court
     document.documentElement.style.setProperty('--magic', '#' + kit.color.toString(16))
     loadout.innerHTML = actions.map((action, i) =>
-      `<div><kbd>${inputs[i]}</kbd> ${action}<span>${tips[mage][i]}</span></div>`).join('')
-    hint.textContent = tactics[mage]
+      `<div><kbd>${inputs[i]}</kbd> ${action}<span>${notes[i]}</span></div>`).join('')
+    hint.textContent = court
+      ? 'Space closes in. Add A/D to circle, W+A/D to flank or S to retreat. Press T for the balcony, then Space and RMB over the dummy.'
+      : tactics[mage]
   }
   return { picks, show }
 }

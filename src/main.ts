@@ -1,16 +1,17 @@
 import GUI from 'lil-gui'
-import { arenas, duel, hunt, practice, starts, type Arena, type Vector } from './arena'
-import { createPlayer, hoverTicks, orbitTicks, rechargeTicks, rollTicks, settings, simulate, step, type Mobility, type Player } from './movement'
+import { arenas, courtyard, courtStarts, duel, hunt, practice, starts, type Arena, type Vector } from './arena'
+import { createPlayer, hoverTicks, orbitTicks, rollTicks, settings, simulate, step, type Mobility, type Player } from './movement'
+import { findFocus, propulsion, propulsionTarget, type Focus } from './propulsion'
 import {
   activeEnemies, aimDetonation, aimRupture, bolt, canPlaceRupture, createCombat, damageFlashDuration, fireball, maxHealth, queuePrimary, queueRupture,
-  queueFireball, queueRune, queueSlam, rupture, slam, updateCombat, windupTicks, type GroundTarget, type Mode,
+  queueFireball, queueRune, queueSlam, refillPracticeSpells, rupture, slam, updateCombat, windupTicks, type Mode,
 } from './combat'
 import { createView, type Placement } from './scene'
 import { setupRoster } from './selection'
-import { mobilityTarget, runePlan, runeSpells, targetRune, type RunePlan } from './runes'
+import { mobilityTarget, runePlan, runeSpells, targetRune } from './runes'
 import { counterTicks, escapeCueTicks } from './opponents'
 import { attackCue } from './duel'
-import { canDetonate, crush, inCrush, kits, targetCrush } from './spells'
+import { canDetonate, canPull, crush, inCrush, kits, targetCrush, type Aim } from './spells'
 import {
   armSound, burstSound, castSound, clashSound, crushSound, detonationSound, duelCueSound, enableSound, eruptionSound, explosionSound, fireSound, hurtSound,
   impactSound, markSound, queueSound, rollSound, runeSound, slamSound, sound, unavailableSound, warningSound,
@@ -48,13 +49,14 @@ const runeWarning = document.querySelector<HTMLElement>('#runeWarning')!
 const defeat = document.querySelector<HTMLElement>('#defeat')!
 const vignette = document.querySelector<HTMLElement>('#vignette')!
 const modeLabel = document.querySelector<HTMLElement>('#shortcuts span')!
+const cooldownLabelText = document.querySelector<HTMLElement>('#cooldowns')!
 const debug = document.querySelector('output')!
 const view = createView(canvas)
 const modes: Mode[] = ['Attacking', 'Mobile', 'Passive']
-const controls = { sensitivity: 0.002, debug: false, mode: modes[0] }
+const controls = { sensitivity: 0.002, debug: false, mode: modes[0], cooldowns: true }
 
 const roster = setupRoster(reset)
-let arena = duel
+let arena = practice
 let spawn = 0
 let player = createPlayer(arena.start)
 let combat = createCombat(controls.mode)
@@ -63,6 +65,7 @@ let displayedPosition = { ...player.position }
 let yaw = arena.start.yaw
 let pitch = arena.start.pitch
 let launch: Mobility | undefined
+let focus: Focus | undefined
 let roll: Vector | undefined
 const keys = new Set<string>()
 let playing = false
@@ -79,30 +82,40 @@ function clearInput() {
   combat.pendingRune = undefined
   feedback.textContent = ''
   launch = undefined
+  focus = undefined
   roll = undefined
   clickAim = undefined
 }
 
 function reset() {
-  const start = arena === practice ? starts[spawn] : arena.start
-  player = createPlayer(start, arena)
-  view.reset(arena)
-  combat = createCombat(controls.mode, arena, roster.picks.player, roster.picks.rival)
+  const layout = arena === practice && roster.picks.player === 'Battlemage' ? courtyard : arena
+  const start = layout === courtyard ? courtStarts[spawn] : layout === practice ? { ...layout.start, ...starts[spawn] } : layout.start
+  player = createPlayer(start, layout)
+  view.reset(layout)
+  combat = createCombat(controls.mode, layout, roster.picks.player, roster.picks.rival)
   title.textContent = arena.name + ' · ' + combat.mage
-  roster.show(arena)
+  roster.show(layout)
   previous = { ...player.position }
   displayedPosition = { ...player.position }
   accumulator = 0
   yaw = start.yaw
-  pitch = arena.start.pitch
+  pitch = start.pitch
   if (!playing) button.textContent = arena === duel ? 'Start duel' : 'Click to enter'
   clearInput()
 }
 
 const gui = new GUI({ title: 'Tune practice' })
 const modeControl = gui.add(controls, 'mode', modes).name('Dummy').onChange(reset)
+const cooldownControl = gui.add(controls, 'cooldowns').name('Spell cooldowns').onChange(() => {
+  if (!controls.cooldowns) refillPracticeSpells(combat, player)
+  cooldownLabelText.textContent = controls.cooldowns ? 'Cooldowns on' : 'Cooldowns off'
+  if (playing) showFeedback(cooldownLabelText.textContent)
+})
 gui.add(settings, 'burst', 20, 75, 0.25).name('Burst speed')
 gui.add(settings, 'opponentRange', 8, 40, 0.5).name('Opponent range')
+gui.add(propulsion, 'opponentAngle', 4, 30, 1).name('Court rival (°)')
+gui.add(propulsion, 'ledgeAngle', 4, 25, 1).name('Court ledge (°)')
+gui.add(propulsion, 'stepDistance', 3, 10, 0.5).name('Court side step (m)')
 gui.add(settings, 'assist', 0, 3, 0.05).name('Edge assist (m)')
 gui.add(settings, 'arrivalDistance', 1.5, 4, 0.1).name('Stop distance (m)')
 gui.add(settings, 'tolerance', 0, 0.6, 0.05).name('Opponent margin (m)')
@@ -123,6 +136,7 @@ function selectArena(next: Arena) {
   spawn = 0
   choices[arenas.indexOf(arena)].checked = true
   modeControl.show(arena === practice)
+  cooldownControl.show(arena === practice)
   modeLabel.parentElement!.hidden = arena !== practice
   round.hidden = arena === practice
   rivalCharges.hidden = arena !== duel
@@ -132,7 +146,7 @@ function selectArena(next: Arena) {
 choices.forEach((choice, index) => {
   choice.onchange = () => selectArena(arenas[index])
 })
-selectArena(duel)
+selectArena(practice)
 
 function enter() {
   enableSound()
@@ -210,14 +224,15 @@ window.addEventListener('keydown', event => {
   if (['Digit1', 'Digit2', 'Digit3', 'Digit4'].includes(event.code)) return selectArena(arenas[Number(event.code.at(-1)) - 1])
   if (!playing) return
   if (event.code === 'KeyR') return reset()
+  if (arena === practice && event.code === 'KeyC') return cooldownControl.setValue(!controls.cooldowns)
   if (arena === practice && event.code === 'KeyM') return modeControl.setValue(modes[(modes.indexOf(controls.mode) + 1) % modes.length])
   if (arena === practice && event.code === 'KeyT') {
-    spawn = (spawn + 1) % starts.length
+    spawn = (spawn + 1) % (player.arena === courtyard ? courtStarts : starts).length
     return reset()
   }
   if (combat.result) return
   keys.add(event.code)
-  if (event.code === 'KeyQ') togglePlacement('rune')
+  if (event.code === 'KeyQ' && combat.kit.tactical) togglePlacement('rune')
   if (event.code === 'ShiftLeft' || event.code === 'ShiftRight' ||
       (event.shiftKey && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(event.code))) {
     roll = walkDirection()
@@ -235,9 +250,15 @@ window.addEventListener('keydown', event => {
 })
 window.addEventListener('keyup', event => keys.delete(event.code))
 
-function movementLock(aim: ReturnType<typeof view.aim>) {
-  const targets = activeEnemies(combat).map(enemy => enemy.position)
+function movementLock(aim: Aim) {
   const strafe = Number(keys.has('KeyD')) - Number(keys.has('KeyA'))
+  if (player.arena === courtyard) {
+    const forward = Number(keys.has('KeyW')) - Number(keys.has('KeyS'))
+    const opponent = combat.opponent.position
+    focus = findFocus(player, aim, opponent, focus)
+    return propulsionTarget(player, focus, opponent, forward, strafe)
+  }
+  const targets = activeEnemies(combat).map(enemy => enemy.position)
   return mobilityTarget(player, combat.mage, aim, targets, strafe, combat.rune?.anchor)
 }
 
@@ -272,7 +293,7 @@ function showWarning(label: string, progress: number, source?: Vector, panel = w
 
 function showCharges(actor: Player, diamonds: NodeListOf<HTMLSpanElement>) {
   diamonds.forEach((pip, index) => {
-    const progress = index < actor.charges ? 1 : index === actor.charges ? actor.recharge / rechargeTicks : 0
+    const progress = index < actor.charges ? 1 : index === actor.charges ? actor.recharge / actor.rechargeTicks : 0
     pip.style.setProperty('--fill', progress * 100 + '%')
   })
 }
@@ -352,34 +373,53 @@ function signatureLabel() {
     return combat.ruptureCooldown ? cooldownLabel(combat.ruptureCooldown) : 'Ready'
   }
   if (combat.shockwave && combat.shockwave.age < slam.blockTicks) return 'Blocking'
+  if (player.diving) return 'Diving'
   if (combat.pendingSlam) return 'Armed'
   if (combat.slamCooldown) return cooldownLabel(combat.slamCooldown)
+  if (player.arena === courtyard && player.path.length) return 'Comet'
   return player.grounded ? 'Ready' : 'On landing'
 }
 
-function updateHud(aim: ReturnType<typeof view.aim>, preview?: GroundTarget, plan?: RunePlan) {
-  const target = movementLock(aim)
+function routeLabel(target: Mobility) {
+  if (target.kind === 'platform') return 'Ledge'
+  if (target.kind === 'opponent') {
+    if (!target.flank) return 'Approach'
+    return target.flank > 0 ? 'Flank right' : 'Flank left'
+  }
+  if (target.kind === 'circle') return target.side > 0 ? 'Circle right' : 'Circle left'
+  if (target.kind === 'retreat') return 'Retreat'
+  return 'Vault'
+}
+
+function updateHud(aim: ReturnType<typeof view.render>) {
+  const { target, preview, plan } = aim
   const kind = target?.kind
+  const court = player.arena === courtyard
   crosshair.classList.toggle('assisted', !placing && kind === 'platform')
   crosshair.classList.toggle('anchor', !placing && (kind === 'anchor' || kind === 'orbit'))
-  crosshair.classList.toggle('opponent', !placing && (kind === 'opponent' || kind === 'vault'))
+  crosshair.classList.toggle('opponent', !placing && (kind === 'opponent' || kind === 'vault' || kind === 'circle' || kind === 'retreat'))
   crosshair.classList.toggle('snapped', !!preview?.snapped)
   crosshair.classList.toggle('targeting', !!plan || !!preview)
-  const focus = combat.mage === 'Battlemage' && !placing && targetCrush(player, aim, activeEnemies(combat))
-  crosshair.classList.toggle('crush', !!focus && combat.enemies.some(enemy =>
-    !enemy.disabled && !enemy.invulnerable && inCrush(focus, enemy.position, arena)))
+  const crushTarget = !court && combat.mage === 'Battlemage' && !placing && targetCrush(player, aim, activeEnemies(combat))
+  const brackets = court ? !combat.cooldown && canPull(player, aim, combat.opponent) :
+    !!crushTarget && combat.enemies.some(enemy => !enemy.disabled && !enemy.invulnerable && inCrush(crushTarget, enemy.position, arena))
+  crosshair.classList.toggle('crush', brackets)
   const detonate = combat.mage === 'Stormcaller' && !placing && aimDetonation(combat, player.position, aim)
   crosshair.classList.toggle('detonate', !!detonate)
   let cue = ''
   if (placing === 'rune') cue = (plan ? 'LMB · ' + kits[combat.mage].tactical : 'Aim at a rune') + '   /   Q · Cancel'
   else if (placing === 'storm') cue = (preview ? 'LMB · Place' : 'Aim at ground') + '   /   RMB · Cancel'
   else if (detonate) cue = 'LMB · Detonate'
+  else if (court && player.diving) cue = 'Comet'
+  else if (court && player.path.length && !combat.slamCooldown) cue = aim.inReach ? 'RMB · Slam now' : 'RMB · Dive'
+  else if (court && target) cue = 'Space · ' + routeLabel(target)
   else if (kind === 'vault') cue = 'Space · Vault'
+  spellCue.classList.toggle('ready', aim.inReach && !player.diving)
   spellCue.hidden = !playing || !!combat.result || !cue
   if (spellCue.textContent !== cue) spellCue.textContent = cue
 
   crosshair.classList.toggle('hit', combat.hitFlash > 0)
-  const primary = combat.buffered ? 'Queued' : combat.cooldown ? 'Charging' : 'Ready'
+  const primary = combat.buffered ? 'Queued' : combat.cooldown ? (court ? cooldownLabel(combat.cooldown) : 'Charging') : 'Ready'
   if (primaryStatus.textContent !== primary) primaryStatus.textContent = primary
   const signature = signatureLabel()
   if (signatureStatus.textContent !== signature) signatureStatus.textContent = signature
@@ -391,8 +431,10 @@ function updateHud(aim: ReturnType<typeof view.aim>, preview?: GroundTarget, pla
   const report = combat.recentHits.slice(0, 3).map(hit => hit.damage + ' · ' + hit.spell).join('\n')
   if (damage.textContent !== report) damage.textContent = report
   let label = combat.mage === 'Stormcaller' ? 'Aim at rune' : 'Aim to lock'
-  if (kind) label = kind === 'backdraft' ? 'Ready' : kind === 'orbit' ? 'Rune locked' : kind
-  else if (!player.charges) label = cooldownLabel(rechargeTicks - player.recharge)
+  if (court && target) label = routeLabel(target)
+  else if (kind) label = kind === 'backdraft' ? 'Ready' : kind === 'orbit' ? 'Rune locked' : kind
+  else if (!player.charges) label = cooldownLabel(player.rechargeTicks - player.recharge)
+  else if (player.diving) label = 'Diving'
   if (status.textContent !== label) status.textContent = label
   showCharges(player, pips)
   let rollLabel = player.grounded ? 'Ready' : 'Ground only'
@@ -421,7 +463,7 @@ function frame(now: number) {
     simulate(player, walk, launch, roll)
     if (roll) acknowledge(rollStatus, player.rollRemaining === rollTicks)
     if (player.rollRemaining === rollTicks) rollSound()
-    const releaseRupture = combat.pendingRupture === 'buffered' && combat.ruptureCooldown === 1
+    const releaseRupture = combat.pendingRupture === 'buffered' && combat.ruptureCooldown <= 1
     const needsAim = combat.fireballIn === 1 || (combat.buffered && combat.cooldown <= 1) ||
       releaseRupture || (combat.pendingSlam && player.grounded)
     const aim = needsAim ? clickAim ?? view.aim(player.position, yaw, pitch) : undefined
@@ -432,6 +474,7 @@ function frame(now: number) {
     const rivalChargesBefore = combat.opponent.charges
     const boosted = player.backdraft?.boosted
     if (updateCombat(combat, player, aim)) castSound(combat.mage)
+    if (!controls.cooldowns) refillPracticeSpells(combat, player)
     if (combat.rune?.age === 0) runeSound(combat.mage)
     if (combat.rivalRune?.age === 0) warningSound()
     if (!boosted && player.backdraft?.boosted) {
@@ -458,7 +501,7 @@ function frame(now: number) {
     if (combat.fireballIn === fireball.windup) fireSound()
     if (combat.explosion !== lastExplosion) explosionSound()
     if (combat.shockwave?.age === 0) slamSound()
-    if (combat.shockwave?.age === slam.blockTicks && combat.slamCooldown > slam.cooldown) {
+    if (combat.shockwave?.age === slam.blockTicks && combat.slamCooldown > combat.slam.cooldown) {
       showFeedback('Slam missed · ' + cooldownLabel(slam.missCooldown))
     } else if (combat.duelist && combat.counter?.age === slam.blockTicks && combat.opponent.counterCooldown > slam.cooldown) {
       showFeedback('Rival missed Slam · ' + cooldownLabel(slam.missCooldown))
@@ -495,9 +538,9 @@ function frame(now: number) {
     y: previous.y + (position.y - previous.y) * alpha,
     z: previous.z + (position.z - previous.z) * alpha,
   }
-  const aim = view.render(displayedPosition, yaw, pitch, player, dt, combat, playing && !combat.result ? placing : undefined)
+  const aim = view.render(displayedPosition, yaw, pitch, player, dt, combat, playing && !combat.result ? placing : undefined, movementLock)
 
-  updateHud(aim, aim.preview, aim.plan)
+  updateHud(aim)
   frames++
   if (now - lastStats > 250) {
     debug.hidden = !controls.debug

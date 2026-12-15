@@ -1,15 +1,16 @@
 import * as THREE from 'three'
-import { arenas, duel, gauntlet, hunt, platforms, practice, walls, type Arena, type Vector } from './arena'
+import { arenas, courtyard, duel, gauntlet, hunt, platforms, practice, walls, type Arena, type Vector } from './arena'
 import { block, gold, mesh, mint, ring } from './shapes'
-import { buildCathedral, buildDuelHall, buildObservatory } from './architecture'
+import { buildCathedral, buildCourtyard, buildDuelHall, buildObservatory } from './architecture'
 import { counterTicks, disableTicks, type Enemy } from './opponents'
 import { attackCue } from './duel'
-import { crush, kits, type Mage } from './spells'
+import { crush, kits, pull, type Aim, type Mage } from './spells'
 import { runePlan, targetRune } from './runes'
 import { runeEffects } from './runeEffects'
 import { buildAnchors, fistMagic, spellEffects, staffMagic, warningRune } from './magic'
-import { rollTicks, step, type Player } from './movement'
-import { aimRupture, fireball, slam, windupTicks, maxHealth, staffTip, type Combat } from './combat'
+import { rollTicks, step, type Mobility, type Player } from './movement'
+import { aimRupture, fireball, slam, windupTicks, maxHealth, staffTip, withinWave, type Combat } from './combat'
+import { divePoint } from './propulsion'
 import { firstHit } from './collision'
 
 function markHeight(parent: THREE.Object3D, height: number, depth: number) {
@@ -180,7 +181,8 @@ function buildWizard(mage: Mage) {
     leftArm.position.z = -0.3 * strike
     fist(armed)
     if (mage === 'Battlemage') {
-      const focus = combat.crush ? Math.sin(Math.PI * combat.crush.age / crush.duration) : 0
+      const focus = combat.pull ? 1 - combat.pull.age / pull.duration :
+        combat.crush ? Math.sin(Math.PI * combat.crush.age / crush.duration) : 0
       arm.rotation.x = focus * 0.7
       staff.rotation.x = -arm.rotation.x
       staff.rotation.z = focus * 0.2
@@ -285,11 +287,12 @@ export function createView(canvas: HTMLCanvasElement) {
   sun.position.set(-8, 14, 6)
   scene.add(sun)
   buildSky(scene)
-  const courts = arenas.map(arena => {
+  const courts = [...arenas, courtyard].map(arena => {
     const group = new THREE.Group()
     group.visible = arena === practice
     scene.add(group)
     if (arena === gauntlet) buildCathedral(group)
+    else if (arena === courtyard) buildCourtyard(group)
     else if (arena === hunt) buildObservatory(group)
     else if (arena === duel) buildDuelHall(group)
     else buildCourt(group)
@@ -302,6 +305,7 @@ export function createView(canvas: HTMLCanvasElement) {
     court = courts.find(court => court.arena === arena)!
     court.group.visible = true
     if (arena === practice) scene.fog = new THREE.FogExp2(0x9588bc, 0.018)
+    else if (arena === courtyard) scene.fog = new THREE.FogExp2(0x695a8a, 0.011)
     else if (arena === gauntlet) scene.fog = new THREE.FogExp2(0x8e627e, 0.013)
     else if (arena === duel) scene.fog = new THREE.FogExp2(0x514b86, 0.007)
     else scene.fog = new THREE.FogExp2(0x395583, 0.012)
@@ -347,6 +351,14 @@ export function createView(canvas: HTMLCanvasElement) {
   shadow.material.transparent = true
   shadow.material.opacity = 0.6
   ring(shadow, 0.57, 0.04, gold, 0).rotation.x = 0
+  const landing = new THREE.Group()
+  scene.add(landing)
+  const halo = ring(landing, 0.89, 0.095, gold, 0.05)
+  const diamond = mesh(landing, new THREE.OctahedronGeometry(0.21), gold, 0, 0.72, 0, false)
+  diamond.material.depthTest = false
+  diamond.material.depthWrite = false
+  diamond.renderOrder = 1
+  const drop = ring(scene, slam.radius, 0.08, gold, 0)
 
   const options = { distance: 4.1, fov: 70 }
   function resize() {
@@ -367,7 +379,7 @@ export function createView(canvas: HTMLCanvasElement) {
   let nextSpark = 0
   let flare = 0
 
-  function render(position: Vector, yaw: number, pitch: number, player: Player, dt: number, combat: Combat, placing: Placement) {
+  function render(position: Vector, yaw: number, pitch: number, player: Player, dt: number, combat: Combat, placing: Placement, movementLock: (aim: Aim) => Mobility | undefined) {
     const { arena } = player
     setArena(arena)
     wizard.visible = false
@@ -383,7 +395,7 @@ export function createView(canvas: HTMLCanvasElement) {
     }
     if (dashing) {
       const spark = sparks[nextSpark++ % sparks.length]
-      spark.material.color.setHex(kits[combat.mage].color)
+      spark.material.color.setHex(player.diving ? gold : combat.kit.color)
       spark.visible = true
       spark.scale.setScalar(1)
       spark.position.copy(position)
@@ -405,23 +417,40 @@ export function createView(canvas: HTMLCanvasElement) {
     shadow.position.set(position.x, (floor?.surface ?? 0) + 0.025, position.z)
 
     const ray = aim(position, yaw, pitch)
+    const target = movementLock(ray)
+    const destination = arena === courtyard && target && 'path' in target ? target.path.at(-1) : undefined
+    landing.visible = !!destination
+    if (destination) {
+      landing.position.copy(destination)
+      const color = target?.kind === 'platform' ? mint : gold
+      halo.material.color.setHex(color)
+      diamond.material.color.setHex(color)
+      diamond.scale.setScalar(Math.max(0.8, camera.position.distanceTo(landing.position) / 22))
+    }
+    const impact = arena === courtyard && player.path.length && !combat.slamCooldown ? divePoint(player) : undefined
+    const inReach = !!impact && withinWave(impact, combat.opponent, slam.radius)
+    drop.visible = !!impact
+    if (impact) {
+      drop.position.set(impact.x, impact.y + 0.06, impact.z)
+      drop.material.color.setHex(inReach ? gold : 0xb5b0d7)
+    }
     const preview = placing === 'storm' ? aimRupture(combat, ray) : undefined
     const anchor = placing === 'rune' ? targetRune(player, ray) : undefined
     const plan = anchor ? runePlan(combat.mage, player, anchor) : undefined
     court.drawAnchors(position, anchor)
-    const boltProgress = Math.max(0, 1 - combat.cooldown * step / kits[combat.mage].attack.cooldown)
-    const sinceFire = fireball.cooldown - combat.fireballCooldown - fireball.windup
-    const fireProgress = sinceFire < 0 ? 1 : sinceFire * step / 0.45
+    const boltProgress = combat.primaryAge * step / Math.min(0.6, combat.kit.attack.cooldown)
+    const fireProgress = combat.fireballAge * step / 0.45
     const heat = combat.fireballIn ? 1 - combat.fireballIn / fireball.windup : 0
-    models[combat.mage].cast(Math.min(boltProgress, fireProgress), heat, strike, combat)
-    drawDummy(arena === practice ? combat.opponent : undefined, camera, position)
+    models[combat.mage].cast(Math.min(1, boltProgress, fireProgress), heat, strike, combat)
+    const training = combat.opponent.role === 'Dummy'
+    drawDummy(training ? combat.opponent : undefined, camera, position)
     const { hazard } = combat
     const mark = hazard && hazard.age < hazard.eruptsAt ? hazard.age / hazard.eruptsAt : 0
-    wizards.forEach((draw, index) => draw(arena === practice ? undefined : combat.enemies[index], camera, position, mark, combat.duelist))
+    wizards.forEach((draw, index) => draw(training ? undefined : combat.enemies[index], camera, position, mark, combat.duelist))
     drawSpells(combat, preview)
     drawRunes(combat, player, plan)
     renderer.render(scene, camera)
-    return { ...ray, preview, plan }
+    return { ...ray, preview, plan, target, inReach }
   }
 
   function aim(position: Vector, yaw: number, pitch: number) {

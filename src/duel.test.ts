@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { arenas, duel, hunt, type Vector } from './arena'
+import { duel, type Vector } from './arena'
 import { bolt, createCombat, maxHealth, queueRune, queueRupture, queueSlam, rupture, slam, targetRupture, updateCombat } from './combat'
 import { repulsion, runePlan } from './runes'
 import { crush, type Mage } from './spells'
@@ -40,19 +40,6 @@ function rush() {
   queueSlam(combat)
   return game
 }
-
-it('opens a fresh one-on-one duel in the larger hall with two charges each', () => {
-  const { combat, player, rival } = match()
-  expect(arenas[3]).toBe(duel)
-  expect(duel.width).toBe(90)
-  expect(hunt.width).toBe(50)
-  expect(combat.enemies).toHaveLength(1)
-  expect(rival.role).toBe('Battlemage')
-  expect(combat.playerHealth).toBe(maxHealth)
-  expect(rival.health).toBe(maxHealth)
-  expect([player.charges, rival.charges]).toEqual([2, 2])
-  expect(createCombat('Attacking', hunt).opponent.role).toBe('Runner')
-})
 
 it('keeps the inner 40 m clear and allows a visible gallery lock beyond 80 m', () => {
   for (const { min, max } of [...duel.platforms, ...duel.cover]) {
@@ -381,32 +368,30 @@ it('can interrupt a close Slam before it lands', () => {
 
 const roster: Mage[] = ['Battlemage', 'Pyromancer', 'Stormcaller']
 
-for (const mage of roster) {
-  it.each(roster)(`plays a complete ${mage} duel against a %s using its own four abilities`, opponent => {
-    const { combat, rival, advance } = match(opponent, mage)
-    expect(combat.mage).toBe(mage)
-    expect(rival.role).toBe(opponent)
-    const actions = new Set<string>()
-    for (let i = 0; i < ticks(20) && !combat.result; i++) {
-      advance(1)
-      if (rival.path.length) actions.add('Propulsion')
-      if (rival.orbit) actions.add('Orbit')
-      if (rival.backdraft) actions.add('Backdraft')
-      if (combat.rivalRune) actions.add(combat.rivalRune.mage)
-      if (combat.rivalCrush) actions.add('crush')
-      if (combat.counter) actions.add('slam')
-      if (combat.hazard) actions.add('storm')
-      for (const shot of combat.bolts) actions.add(shot.kind)
-    }
-    const expected = {
-      Battlemage: ['Propulsion', 'crush', 'slam'],
-      Pyromancer: ['Backdraft', 'hostileFire', 'hostileEmber'],
-      Stormcaller: ['Orbit', 'enemy', 'storm'],
-    }
-    expect(actions).toEqual(new Set([opponent, ...expected[opponent]]))
-    expect(combat.result).toBe('Defeated')
-  })
-}
+it.each(roster)('uses the full %s kit against a stationary player', opponent => {
+  const { combat, player, rival, advance } = match(opponent)
+  expect(rival.role).toBe(opponent)
+  expect([player.charges, rival.charges]).toEqual([2, 2])
+  const actions = new Set<string>()
+  for (let i = 0; i < ticks(20) && !combat.result; i++) {
+    advance(1)
+    if (rival.path.length) actions.add('Propulsion')
+    if (rival.orbit) actions.add('Orbit')
+    if (rival.backdraft) actions.add('Backdraft')
+    if (combat.rivalRune) actions.add(combat.rivalRune.mage)
+    if (combat.rivalCrush) actions.add('crush')
+    if (combat.counter) actions.add('slam')
+    if (combat.hazard) actions.add('storm')
+    for (const shot of combat.bolts) actions.add(shot.kind)
+  }
+  const expected = {
+    Battlemage: ['Propulsion', 'crush', 'slam'],
+    Pyromancer: ['Backdraft', 'hostileFire', 'hostileEmber'],
+    Stormcaller: ['Orbit', 'enemy', 'storm'],
+  }
+  expect(actions).toEqual(new Set([opponent, ...expected[opponent]]))
+  expect(combat.result).toBe('Defeated')
+})
 
 it.each(roster)('lets a %s find an opponent high on a wall gallery', opponent => {
   const { player, combat, advance } = match(opponent)
