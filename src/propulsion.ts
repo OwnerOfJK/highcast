@@ -79,16 +79,17 @@ function ledgeRoute(player: Player, end: Vector, side = 0): BurstTarget | undefi
 }
 
 function nearestSideLedge(player: Player, yaw: number, side: number) {
-  const rightX = Math.cos(yaw)
-  const rightZ = -Math.sin(yaw)
+  const sin = Math.sin(yaw)
+  const cos = Math.cos(yaw)
   let nearest: BurstTarget | undefined
   let bestDistance = Infinity
   for (const ledge of player.arena.platforms) {
     if (aboveLedge(player.position, ledge)) continue
     const end = perch(ledge)
     const { x, y, z } = difference(player.position, end)
-    const lateral = side * (x * rightX + z * rightZ)
-    if (lateral <= Math.hypot(x, z) * 0.5) continue
+    const forward = -x * sin - z * cos
+    const lateral = side * (x * cos - z * sin)
+    if (forward < -1e-8 || lateral <= 1e-8) continue
     const distance = Math.hypot(x, y, z)
     if (distance >= bestDistance) continue
     const route = ledgeRoute(player, end, side)
@@ -99,12 +100,10 @@ function nearestSideLedge(player: Player, yaw: number, side: number) {
   return nearest
 }
 
-function retreat(player: Player, opponent: Vector): BurstTarget | undefined {
+function retreat(player: Player, yaw: number): BurstTarget | undefined {
   const { position, arena } = player
-  const offset = difference(opponent, position)
-  const radius = Math.hypot(offset.x, offset.z)
-  if (radius < 0.1) return
-  const end = along(position, { ...offset, y: 0 }, propulsion.retreatDistance / radius)
+  const backward = { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) }
+  const end = along(position, backward, propulsion.retreatDistance)
   if (!clearPath(player, [end])) return
   const floor = firstHit(end, { x: 0, y: -arena.height, z: 0 }, arena.solids)
   if (!floor) return
@@ -117,8 +116,8 @@ type MovementInput = { forward: number; side: number; yaw: number }
 export function propulsionTarget(player: Player, focus: Focus | undefined, opponent: Vector, input: MovementInput): BurstTarget | undefined {
   if (!player.charges || player.diving) return
   if (input.side) return nearestSideLedge(player, input.yaw, input.side)
+  if (input.forward < 0) return retreat(player, input.yaw)
   if (focus && focus !== 'opponent') return ledgeRoute(player, perch(focus))
-  if (focus && input.forward < 0) return retreat(player, opponent)
   if (player.approach) return vault(player)
   if (!focus) return
   const path = approachOpponent(player.position, opponent, player.arena)

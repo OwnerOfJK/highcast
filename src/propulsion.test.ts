@@ -45,14 +45,22 @@ it('takes the nearest right ledge while aiming at the dummy and keeps the charge
   expect(player.path).toHaveLength(0)
 })
 
-it('uses camera left even when the dummy is out of sight', () => {
+it('reserves backward travel for S and skips a closer ledge behind the left shoulder', () => {
   const { player, aim, burst, advance } = court(2)
-  aim.yaw += Math.PI
+  aim.yaw = Math.PI
   aim.direction.set(0, 0, 1)
   aim.eye.set(0, 2, 2)
   burst(0, -1)
+  expect(player.charges).toBe(2)
+  burst(-1)
+  advance(35)
+  expect(player.position.z).toBeCloseTo(0)
+  aim.yaw = 0
+  aim.direction.set(0, 0, -1)
+  aim.eye.set(0, 2, 4)
+  burst(0, -1)
   advance(90)
-  expect(player.position).toEqual({ x: 11, y: 3, z: 4 })
+  expect(player.position).toEqual({ x: -11, y: 6, z: -10 })
 })
 
 it('commits to an early dive on approach and pays both cooldowns on a miss', () => {
@@ -75,6 +83,8 @@ it('commits to an early dive on approach and pays both cooldowns on a miss', () 
 
 it('crosses between balconies, dives onto the dummy and keeps an escape charge', () => {
   const { player, combat, burst, advance } = court(1)
+  burst(-1)
+  expect(player.charges).toBe(2)
   burst()
   advance(98)
   expect(player.position.y).toBe(8)
