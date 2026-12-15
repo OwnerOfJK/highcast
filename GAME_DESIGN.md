@@ -14,13 +14,13 @@ The same floating runes give each wizard a different way to control the fight. T
 
 | Input | Battlemage | Pyromancer | Stormcaller |
 | --- | --- | --- | --- |
-| Left click | Arcane Strike | Ember | Lightning Bolt |
+| Left click | Arcane Crush | Ember | Lightning Bolt |
 | Right click | Ground Slam | Fireball | Thunderstorm |
 | Q | Repulsion | Flame Wall | Conduit |
 | Space | Propulsion | Backdraft | Orbit |
 | Shift + direction | Roll | Roll | Roll |
 
-Use WASD to move and the mouse to turn the over-the-shoulder camera. Aim and cast while running, rolling, rising, hovering, falling or using mobility. Each spell has an independent cooldown. Pressing up to 100 ms early queues one cast.
+Use WASD to move and the mouse to turn the over-the-shoulder camera. Aim and cast while running, rolling, rising, hovering, falling or using mobility. Each spell has an independent cooldown. Pressing up to 100 ms early queues one cast. Hits show the damage and spell beside the crosshair.
 
 **Placing spells.** Press Q to preview a rune spell. Aim at a visible floating rune or toward the ground beneath it. Left click to confirm or press Q again to cancel. Thunderstorm uses the same controls with right click instead of Q and targets the ground. An invalid click keeps the preview open and spends nothing.
 
@@ -32,12 +32,18 @@ Use WASD to move and the mouse to turn the over-the-shoulder camera. Aim and cas
 
 ## Battlemage
 
-Close the gap, choose which side to land on and keep the opponent within reach.
+Close the gap and make the opponent move where you want them. Cast Crush in flight, then land a Slam. Reversing the order can push them out of the spell.
 
-- **Arcane Strike** sweeps a forward arc up to 6 m away for 22 damage. Aim vertically to catch a rising opponent. Cover stops the sweep. Recharges in 0.52 s.
-- **Ground Slam** hits within 3.5 m for 24 damage, interrupts a cast winding up and pushes the opponent up to 5 m away. It blocks incoming projectiles for 150 ms. Right click in the air to arm it for your next landing, even after a redirect or a vault. Recharges in 3 s from impact.
+- **Arcane Crush** sets two runes at your aim point up to 10 m away, even in midair. They snap shut after 0.2 s, dealing 20 damage within 1.35 m. The point stays fixed. Cover blocks placement and damage. Recharges in 0.6 s.
+- **Ground Slam** hits within 3.5 m for 24 damage, interrupts a cast winding up and pushes the opponent up to 5 m away. It blocks incoming projectiles for 150 ms. Right click in the air to arm it for your next landing, even after a redirect or a vault. Recharges in 3 s from impact on a hit, interruption or block. A miss takes 4.5 s.
 - **Repulsion** pulses from a chosen rune after 0.25 s. It pushes opponents within 10 m up to 8 m away from the rune, including opponents in flight up to 1 m above the anchor. It deals no damage. Pick a rune behind someone to bring them closer, or one beside them to knock them off course. Cover stops the pulse. Recharges in 4 s.
 - **Propulsion** travels at 24 m/s. Aim at a platform for a mint lock, an opponent for gold or a floating rune for violet. Press Space to commit. A miss, a blocked route or an unsafe landing costs nothing.
+
+### Aiming Crush
+
+Mint brackets mean the target is inside the area you would crush if they stayed put. The gold circle indicates a Propulsion lock. The two can appear together.
+
+Aim near a wizard to use their distance. The spell compensates for up to 0.75 m of movement toward or away from you when you click. Lead sideways movement yourself. Aim at empty ground to place the runes at chest height above it. Try activating a rune behind an opponent with Q and placing Crush just before Repulsion brings them to you.
 
 ### Choosing a landing
 
@@ -62,7 +68,7 @@ Predict a landing and sweep the opponent’s escape route while the storm arms.
 
 - **Lightning Bolt** travels at 44 m/s for 18 damage. Shoot the ground inside an armed storm to trigger it early. Recharges in 0.45 s.
 - **Thunderstorm** marks a circle with a 3 m radius on the floor or a platform. It erupts after 2 s for 24 damage and launches anyone still inside 3.5 m upward, including you. Recharges in 5 s.
-- **Conduit** connects a rune to you. After 0.3 s the line becomes dangerous for 3 s, dealing 22 damage each time it crosses an opponent. Move to change the angle. Cover cuts the line short. Recharges in 5 s.
+- **Conduit** connects a rune to you. After 0.3 s the line becomes dangerous for 3 s, dealing 22 damage on contact. Separate the line and the target by more than 1.5 m to hit them again. Move to change the angle. Cover cuts the line short. Recharges in 5 s.
 - **Orbit** swings you around a visible rune within 36 m horizontally for up to 1.25 s. Hold A or D at launch to choose the direction. If you have no rune under the crosshair, Space can use your visible Conduit rune. Press Space again to release early and carry momentum without spending a second charge.
 
 ### Timing a storm
@@ -103,7 +109,7 @@ Defeat a 100 HP runner inside a circular observatory. Follow its gold trail to i
 
 Fight a computer-controlled wizard in a 90 m circular hall. The central 40 m stays clear for long bursts. Four blocks provide cover off to the sides. Eight wall galleries and eleven floating runes offer high angles, spell combinations and escape routes. Both wizards have 100 HP. The first to reach zero HP loses. A simultaneous knockout is a draw.
 
-- **Against a Battlemage**, watch for a red approach line and landing circle. The rival commits 0.45 s before a rushing Slam. Dodge late or interrupt it. Bait a defensive block to take Slam out of play for 3 s.
+- **Against a Battlemage**, watch for a red approach line and landing circle. The rival commits 0.45 s before a rushing Slam. Dodge late to earn a 4.5 s opening. Roll through the red Crush runes as they close. After two quick projectile hits, watch for the rival to roll sideways or spend a charge to attack from another angle.
 - **Against a Pyromancer**, watch for Embers fanning out through a wall. Save a roll for the Fireball or close the gap after Backdraft.
 - **Against a Stormcaller**, avoid circling in one direction. The rival leads shots and can mark the landing of a predictable rush. Change direction after the warning rune appears or take cover to force a new angle.
 

@@ -4,7 +4,7 @@ import { block, gold, mesh, mint, ring } from './shapes'
 import { buildCathedral, buildDuelHall, buildObservatory } from './architecture'
 import { counterTicks, disableTicks, type Enemy } from './opponents'
 import { attackCue } from './duel'
-import { kits, type Mage } from './spells'
+import { crush, kits, type Mage } from './spells'
 import { runePlan, targetRune } from './runes'
 import { runeEffects } from './runeEffects'
 import { buildAnchors, fistMagic, spellEffects, staffMagic, warningRune } from './magic'
@@ -179,11 +179,22 @@ function buildWizard(mage: Mage) {
     leftArm.position.y = armed ? 1.15 : 0.97 - 0.46 * strike
     leftArm.position.z = -0.3 * strike
     fist(armed)
-    const sweep = progress < 0.24 ? Math.sin(progress / 0.24 * Math.PI / 2) : (1 - progress) ** 2 / 0.76 ** 2
-    arm.rotation.x = sweep * 1.25 - heat * 0.42
-    staff.rotation.x = -sweep * 2.45
-    arm.rotation.y = combat.sweep ? (progress - 0.18) * 4 : 0
-    staff.rotation.z = -sweep * 0.35
+    if (mage === 'Battlemage') {
+      const focus = combat.crush ? Math.sin(Math.PI * combat.crush.age / crush.duration) : 0
+      arm.rotation.x = focus * 0.7
+      staff.rotation.x = -arm.rotation.x
+      staff.rotation.z = focus * 0.2
+      if (!armed) {
+        leftArm.position.y += 0.24 * focus
+        leftArm.position.z -= 0.21 * focus
+        leftArm.rotation.x = focus * 1.35
+      } else leftArm.rotation.x = 0
+    } else {
+      const sweep = progress < 0.24 ? Math.sin(progress / 0.24 * Math.PI / 2) : (1 - progress) ** 2 / 0.76 ** 2
+      arm.rotation.x = sweep * 1.25 - heat * 0.42
+      staff.rotation.x = -sweep * 2.45
+      staff.rotation.z = -sweep * 0.35
+    }
     charge(progress, heat, combat.mark)
   }
   return { wizard, cast }

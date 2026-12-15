@@ -25,9 +25,9 @@ function tone(start: number, end: number, delay: number, duration: number, level
 
 export function castSound(mage: Mage) {
   if (mage === 'Battlemage') {
-    tone(196, 698, 0, 0.13, 0.23)
-    tone(140, 42, 0.04, 0.32, 0.36)
-    tone(1047, 784, 0.07, 0.25, 0.065)
+    tone(294, 587, 0, 0.26, 0.16)
+    tone(880, 587, 0.012, 0.25, 0.105)
+    tone(440, 880, 0.045, 0.24, 0.08)
     return
   }
   if (mage === 'Pyromancer') {
@@ -42,6 +42,12 @@ export function castSound(mage: Mage) {
   tone(587, 587, 0.06, 0.55, 0.09)
   tone(880, 884, 0.085, 0.58, 0.06)
   tone(1175, 1169, 0.12, 0.62, 0.035)
+}
+
+export function crushSound() {
+  tone(220, 55, 0, 0.25, 0.35)
+  tone(1175, 880, 0, 0.27, 0.075)
+  tone(1760, 1762, 0.02, 0.37, 0.04)
 }
 
 export function runeSound(mage: Mage) {

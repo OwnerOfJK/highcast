@@ -218,6 +218,7 @@ it('blocks multiple incoming shots on the impact tick and leaves outgoing spells
   queueSlam(combat)
   advance()
   expect(combat.bolts).toEqual([own, departing])
+  expect(combat.slamCooldown).toBe(slam.cooldown)
   expect(combat.playerHealth).toBe(100)
   expect(combat.explosion).toBeUndefined()
   expect(combat.clash?.kind).toBe('Blocked')
@@ -253,6 +254,7 @@ it.each([[17, 100], [18, 75]])('checks the 150 ms block window at offset %i', (t
   combat.bolts.push(shot('hostileFire', 8.5, 17))
   advance()
   expect(combat.playerHealth).toBe(hp)
+  expect(combat.slamCooldown).toBe((hp === 100 ? slam.cooldown : slam.missCooldown) - ticks)
   expect(slam.blockTicks * step).toBeCloseTo(0.15)
 })
 
@@ -293,6 +295,7 @@ it('interrupts a winding-up dummy and allows it to cast again normally', () => {
   expect(combat.opponent.lockedAim).toBeUndefined()
   expect(combat.opponent.shotsFired).toBe(0)
   expect(combat.interrupted).toBe(true)
+  expect(combat.slamCooldown).toBe(slam.cooldown)
   advance(combat.opponent.attackIn - windupTicks)
   expect(combat.opponent.lockedAim).toBeDefined()
   advance(windupTicks)

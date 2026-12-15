@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { arenas, duel, hunt, type Vector } from './arena'
 import { bolt, createCombat, maxHealth, queueRune, queueRupture, queueSlam, rupture, slam, targetRupture, updateCombat } from './combat'
 import { repulsion, runePlan } from './runes'
-import type { Mage } from './spells'
+import { crush, type Mage } from './spells'
 import { createPlayer, rechargeTicks, settings, simulate, step, targetBurst } from './movement'
 
 const idle = { x: 0, y: 0, z: 0 }
@@ -160,12 +160,40 @@ it('spends a real Slam to block an approaching Bolt after a reaction delay', () 
   expect(combat.counter).toBeUndefined()
   for (let i = 0; i < ticks(0.5) && !combat.counter; i++) advance(1)
   expect(combat.counter?.age).toBe(0)
-  expect(rival.counterCooldown).toBe(slam.cooldown)
   advance(slam.blockTicks)
+  expect(rival.counterCooldown).toBe(slam.cooldown - slam.blockTicks)
   expect(combat.clash?.kind).toBe('Rival blocked')
   expect(combat.bolts).toHaveLength(0)
   expect(combat.hits).toBe(0)
   expect(rival.health).toBe(maxHealth)
+})
+
+it('takes a side route after two quick direct hits, spending one real charge after a delay', () => {
+  const { rival, advance, incoming } = match('Battlemage', 'Stormcaller')
+  incoming(rival.position)
+  advance(ticks(0.5))
+  expect(rival.charges).toBe(2)
+  incoming(rival.position)
+  advance(ticks(0.2))
+  expect(rival.charges).toBe(2)
+  expect(rival.health).toBe(maxHealth - 2 * bolt.damage)
+  advance(ticks(0.22))
+  expect(rival.charges).toBe(1)
+  expect(Math.abs(rival.path.at(-1)!.x)).toBeGreaterThanOrEqual(5)
+})
+
+it('commits the rival’s Crush to one spot and lets the player roll through the snap', () => {
+  const { combat, player, rival, advance } = match()
+  rival.position.z = player.position.z - 9
+  rival.attackIn = ticks(0.4)
+  advance(rival.attackIn)
+  const focus = { ...combat.rivalCrush!.point }
+  expect(combat.rivalCrush?.age).toBe(0)
+  advance(crush.delay - 1)
+  advance(1, right, right)
+  expect(player.invulnerable).toBe(true)
+  expect(combat.rivalCrush?.point).toEqual(focus)
+  expect(combat.playerHealth).toBe(maxHealth)
 })
 
 it('can be defeated, freezes the round, and resets cleanly', () => {
@@ -237,6 +265,7 @@ it('commits to a rush destination and misses when the player dodges', () => {
   expect(player.invulnerable).toBe(true)
   for (let i = 0; i < ticks(1) && !combat.counter; i++) advance(1, right)
   expect(combat.counter?.point).toEqual(destination)
+  expect(rival.counterCooldown).toBe(slam.missCooldown)
   expect(player.pushRemaining).toBe(0)
   expect(rival.charges).toBe(charges)
   expect(rival.recharge).toBeLessThan(rechargeTicks)
@@ -364,13 +393,13 @@ for (const mage of roster) {
       if (rival.orbit) actions.add('Orbit')
       if (rival.backdraft) actions.add('Backdraft')
       if (combat.rivalRune) actions.add(combat.rivalRune.mage)
-      if (combat.rivalSweep) actions.add('strike')
+      if (combat.rivalCrush) actions.add('crush')
       if (combat.counter) actions.add('slam')
       if (combat.hazard) actions.add('storm')
       for (const shot of combat.bolts) actions.add(shot.kind)
     }
     const expected = {
-      Battlemage: ['Propulsion', 'strike', 'slam'],
+      Battlemage: ['Propulsion', 'crush', 'slam'],
       Pyromancer: ['Backdraft', 'hostileFire', 'hostileEmber'],
       Stormcaller: ['Orbit', 'enemy', 'storm'],
     }

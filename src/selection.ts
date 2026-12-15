@@ -8,13 +8,13 @@ const badges = {
 }
 
 const tips = {
-  Battlemage: ['Sweep within 6 m', 'Arm before landing', 'Push from a rune', 'Tap again to vault'],
+  Battlemage: ['Lead by 0.2 s · 10 m', 'Tap to block · Arm in air', 'Push from a rune', 'Tap again to vault'],
   Pyromancer: ['Split through fire', 'Blast them away', 'Link three runes', 'Leap backwards'],
   Stormcaller: ['Trigger your storm', 'Click to place', 'Sweep the line', 'A / D to swing'],
 }
 
 const tactics = {
-  Battlemage: 'Press Q and click a rune behind your target to push them into striking range.',
+  Battlemage: 'Mint brackets show Crush range. Press Q and click a rune behind your rival, then cast Crush where they’ll land.',
   Pyromancer: 'Press Q and click a rune to link three. Backdraft through your wall for extra height.',
   Stormcaller: 'Press Q and click a rune. Orbit it to sweep the line. Tap Space again to release.',
 }

@@ -3,7 +3,7 @@ import type { Vector } from './arena'
 import type { Combat } from './combat'
 import { step, type Player } from './movement'
 import { canRepel, repulsion, runeSpells, type RuneCast, type RunePlan, type Segment } from './runes'
-import { kits, strike, type Mark, type Sweep } from './spells'
+import { kits, type Mark } from './spells'
 
 function glow(color: number) {
   return new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false, side: THREE.DoubleSide })
@@ -184,33 +184,6 @@ function pushPreview(scene: THREE.Scene) {
   }
 }
 
-function sweepEffect(scene: THREE.Scene, hostile: boolean) {
-  const group = new THREE.Group()
-  scene.add(group)
-  const angle = Math.acos(0.64)
-  const arcs = [0.09, 0.9, 0.05].map((w, index) => {
-    const radius = strike.reach - index * 0.2
-    const arc = new THREE.Mesh(new THREE.RingGeometry(radius - w, radius, 48, 1, Math.PI / 2 - angle, angle * 2),
-      glow(hostile ? 0xff694a : index === 0 ? 0xfff6d2 : 0x7afffa))
-    arc.rotation.x = Math.PI / 2
-    group.add(arc)
-    return arc
-  })
-  const aim = new THREE.Vector3()
-  return (sweep?: Sweep) => {
-    group.visible = !!sweep
-    if (!sweep) return
-    const t = sweep.age / strike.duration
-    group.position.copy(sweep.point)
-    group.lookAt(aim.copy(sweep.point).add(sweep.direction))
-    group.scale.setScalar(1 - 0.7 * (1 - t) ** 4)
-    arcs.forEach((arc, i) => {
-      arc.rotation.z = (t - 0.5) * 0.45
-      arc.material.opacity = (1 - t) * (i === 1 ? 0.32 : 1)
-    })
-  }
-}
-
 function stormEffect(scene: THREE.Scene, hostile: boolean) {
   const group = new THREE.Group()
   scene.add(group)
@@ -263,8 +236,6 @@ export function runeEffects(scene: THREE.Scene) {
   const own = runeEffect(scene, false)
   const rival = runeEffect(scene, true)
   const pushes = pushPreview(scene)
-  const sweep = sweepEffect(scene, false)
-  const counter = sweepEffect(scene, true)
   const move = movementEffect(scene, false)
   const rivalMove = movementEffect(scene, true)
   const thunder = stormEffect(scene, false)
@@ -273,8 +244,6 @@ export function runeEffects(scene: THREE.Scene) {
     own(player, combat.rune, preview)
     rival(combat.opponent, combat.rivalRune)
     pushes(combat, player, preview)
-    sweep(combat.sweep)
-    counter(combat.rivalSweep)
     move(player)
     rivalMove(combat.opponent)
     thunder(combat.mark)

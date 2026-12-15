@@ -248,6 +248,7 @@ it('arms Slam in flight, then knocks the dummy five metres into a pending Ruptur
   expect(player.position).toEqual(end)
   expect(combat.shockwave?.age).toBe(0)
   expect(combat.shockwave?.point).toEqual(end)
+  expect(combat.slamCooldown).toBe(slam.cooldown)
   expect(combat.hits).toBe(1)
   queueSlam(combat)
   advance(slam.duration)
@@ -277,11 +278,15 @@ it('lets cover and distance block Slam', () => {
   combat.opponent.position = { x: 1.5, y: 0, z: 6.1 }
   queueSlam(combat)
   advance(slam.cooldown)
+  expect(queueSlam(combat)).toBe(false)
+  expect(combat.slamCooldown).toBe(1 + Math.round(1.5 / step))
+  advance(slam.missCooldown - slam.cooldown)
   expect(combat.hits).toBe(0)
   combat.opponent.position = { x: 2.95, y: 0, z: 8.1 }
-  queueSlam(combat)
+  expect(queueSlam(combat)).toBe(true)
   advance(1)
   expect(combat.hits).toBe(0)
+  expect(combat.slamCooldown).toBe(slam.missCooldown)
 })
 
 it('stops knockback at a pillar', () => {

@@ -1,21 +1,27 @@
 import { aimDistance, opponentBounds, practice, type Arena, type Box, type Vector } from './arena'
 import { firstHit } from './collision'
-import { step } from './movement'
+import { along, difference, scaled, step, type Player } from './movement'
 
 export const bolt = { speed: 44, damage: 18, cooldown: 0.45 }
 export const ember = { speed: 27, damage: 16, cooldown: 0.42 }
-export const strike = { reach: 6, damage: 22, cooldown: 0.52, duration: Math.round(0.22 / step) }
+export const crush = {
+  reach: 10, radius: 1.35, damage: 20, cooldown: 0.6,
+  delay: Math.round(0.2 / step), duration: Math.round(0.42 / step),
+}
 export const rupture = {
   radius: 3, damage: 24, height: 3.5, cooldown: Math.round(5 / step),
   arm: Math.round(0.5 / step), fuse: Math.round(0.25 / step), delay: Math.round(2 / step),
 }
 export const fireball = { speed: 16, damage: 36, splash: 24, radius: 2.5, push: 6, windup: Math.round(0.3 / step), cooldown: Math.round(3 / step) }
-export const slam = { radius: 3.5, damage: 24, push: 5, blockTicks: Math.round(0.15 / step), duration: Math.round(0.3 / step), cooldown: Math.round(3 / step) }
+export const slam = {
+  radius: 3.5, damage: 24, push: 5, blockTicks: Math.round(0.15 / step), duration: Math.round(0.3 / step),
+  cooldown: Math.round(3 / step), missCooldown: Math.round(4.5 / step),
+}
 
 export const kits = {
   Battlemage: {
-    primary: 'Arcane Strike', signature: 'Ground Slam', tactical: 'Repulsion', mobility: 'Propulsion',
-    attack: strike, color: 0x85ffec,
+    primary: 'Arcane Crush', signature: 'Ground Slam', tactical: 'Repulsion', mobility: 'Propulsion',
+    attack: crush, color: 0x85ffec,
   },
   Pyromancer: {
     primary: 'Ember', signature: 'Fireball', tactical: 'Flame Wall', mobility: 'Backdraft',
@@ -29,18 +35,57 @@ export const kits = {
 
 export type Mage = keyof typeof kits
 export type Aim = { eye: Vector; direction: Vector; yaw: number }
-export type Sweep = { point: Vector; direction: Vector; age: number }
+export type Crush = { point: Vector; yaw: number; age: number }
 
-export function inStrike(sweep: Sweep, target: Vector, arena: Arena) {
-  const { point, direction } = sweep
-  const x = target.x - point.x
-  const y = target.y + 1.1 - point.y
-  const z = target.z - point.z
-  const distance = Math.hypot(x, y, z)
-  if (distance > strike.reach) return false
-  const forward = x * direction.x + y * direction.y + z * direction.z
-  if (forward < distance * 0.64 || Math.abs(y - forward * direction.y) > 1.65) return false
-  return !firstHit(point, { x, y, z }, arena.solids)
+function chest(position: Vector) {
+  return { ...position, y: position.y + 1.1 }
+}
+
+export function placeCrush(caster: Vector, target: Vector, arena: Arena): Crush {
+  const origin = chest(caster)
+  const delta = difference(origin, target)
+  const distance = Math.hypot(delta.x, delta.y, delta.z)
+  const hit = firstHit(origin, delta, arena.solids)
+  const reach = Math.min(crush.reach, hit ? Math.max(0, distance * hit.time - 0.02) : distance)
+  const point = along(origin, delta, reach / (distance || 1))
+  return { point, yaw: Math.atan2(delta.x, delta.z), age: 0 }
+}
+
+export function targetCrush(player: Player, { eye, direction }: Aim, opponents: Player[]) {
+  const { position, arena } = player
+  function depth(point: Vector) {
+    const { x, y, z } = difference(eye, point)
+    return x * direction.x + y * direction.y + z * direction.z
+  }
+  const origin = chest(position)
+  const casterDepth = depth(origin)
+  const offset = difference(origin, along(eye, direction, casterDepth))
+  const offAxis = Math.hypot(offset.x, offset.y, offset.z)
+  const reach = casterDepth + Math.sqrt(Math.max(0, crush.reach ** 2 - offAxis ** 2))
+  const hit = firstHit(eye, scaled(direction, reach), arena.solids)
+  const limit = hit ? Math.max(0, hit.time * reach - 0.02) : reach
+  let distance = limit
+  let lead = 0
+  for (const opponent of opponents) {
+    const body = chest(opponent.position)
+    const bodyDepth = depth(body)
+    if (bodyDepth < casterDepth || bodyDepth > distance) continue
+    const { x, y, z } = difference(body, along(eye, direction, bodyDepth))
+    if (Math.hypot(x, y, z) > 2 || firstHit(eye, difference(eye, body), arena.solids)) continue
+    distance = bodyDepth
+    const v = opponent.velocity
+    const radialSpeed = v.x * direction.x + v.y * direction.y + v.z * direction.z
+    lead = Math.max(-0.75, Math.min(0.75, radialSpeed * crush.delay * step / 2))
+  }
+  const focus = Math.min(limit, Math.max(casterDepth, distance + lead))
+  const point = along(eye, direction, focus)
+  if (distance === limit && hit?.axis === 'y' && direction.y < 0) point.y = hit.surface + 1.1
+  return placeCrush(position, point, arena)
+}
+
+export function inCrush({ point }: Crush, target: Vector, arena: Arena) {
+  const delta = difference(point, chest(target))
+  return Math.hypot(delta.x, delta.y, delta.z) <= crush.radius && !firstHit(point, delta, arena.solids)
 }
 
 export type GroundTarget = { point: Vector; surface: Box; snapped?: boolean }

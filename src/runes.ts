@@ -6,7 +6,7 @@ import type { Aim, Mage } from './spells'
 const ticks = (seconds: number) => Math.round(seconds / step)
 export const repulsion = { radius: 10, push: 8, windup: ticks(0.25), duration: ticks(0.55), cooldown: ticks(4) }
 export const wall = { damage: 16, height: 4.5, windup: ticks(0.3), duration: ticks(4.3), cooldown: ticks(6) }
-export const conduit = { damage: 22, windup: ticks(0.3), duration: ticks(3.3), cooldown: ticks(5) }
+export const conduit = { damage: 22, resetDistance: 1.5, windup: ticks(0.3), duration: ticks(3.3), cooldown: ticks(5) }
 export const runeSpells = { Battlemage: repulsion, Pyromancer: wall, Stormcaller: conduit }
 export type Segment = { from: Vector; to: Vector; height: number }
 

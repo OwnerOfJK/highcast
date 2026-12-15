@@ -10,9 +10,9 @@ import { setupRoster } from './selection'
 import { mobilityTarget, runePlan, runeSpells, targetRune, type RunePlan } from './runes'
 import { counterTicks, escapeCueTicks } from './opponents'
 import { attackCue } from './duel'
-import { canDetonate, kits } from './spells'
+import { canDetonate, crush, inCrush, kits, targetCrush } from './spells'
 import {
-  armSound, burstSound, castSound, clashSound, detonationSound, duelCueSound, enableSound, eruptionSound, explosionSound, fireSound, hurtSound,
+  armSound, burstSound, castSound, clashSound, crushSound, detonationSound, duelCueSound, enableSound, eruptionSound, explosionSound, fireSound, hurtSound,
   impactSound, markSound, queueSound, rollSound, runeSound, slamSound, sound, unavailableSound, warningSound,
 } from './sound'
 import './style.css'
@@ -33,6 +33,7 @@ const charge = document.querySelector<HTMLElement>('#charge')!
 const crosshair = document.querySelector<HTMLElement>('#crosshair')!
 const spellCue = document.querySelector<HTMLElement>('#spellCue')!
 const feedback = document.querySelector<HTMLElement>('#feedback')!
+const damage = document.querySelector<HTMLElement>('#damage')!
 const status = charge.querySelector('b')!
 const primaryStatus = document.querySelector<HTMLElement>('#primary b')!
 const tacticalStatus = document.querySelector<HTMLElement>('#tactical b')!
@@ -43,8 +44,7 @@ const life = document.querySelector<HTMLElement>('#health i')!
 const rollStatus = document.querySelector<HTMLElement>('#roll b')!
 const pips = charge.querySelectorAll('span')
 const warning = document.querySelector<HTMLElement>('#warning')!
-const warningText = warning.querySelector('span')!
-const arrow = warning.querySelector('em')!
+const runeWarning = document.querySelector<HTMLElement>('#runeWarning')!
 const defeat = document.querySelector<HTMLElement>('#defeat')!
 const vignette = document.querySelector<HTMLElement>('#vignette')!
 const modeLabel = document.querySelector<HTMLElement>('#shortcuts span')!
@@ -260,10 +260,11 @@ function directionTo(point: Vector) {
   return Math.atan2(point.x - player.position.x, player.position.z - point.z) + yaw
 }
 
-function showWarning(label: string, progress: number, source?: Vector, escape = false) {
-  warning.hidden = false
-  warning.classList.toggle('escape', escape)
-  warning.style.setProperty('--progress', String(progress))
+function showWarning(label: string, progress: number, source?: Vector, panel = warning) {
+  const arrow = panel.querySelector('em')!
+  const warningText = panel.querySelector('span')!
+  panel.hidden = false
+  panel.style.setProperty('--progress', String(progress))
   arrow.hidden = !source
   if (source) arrow.style.rotate = directionTo(source) + 'rad'
   if (warningText.textContent !== label) warningText.textContent = label
@@ -302,11 +303,16 @@ function showRound() {
   bearing.hidden = angle === undefined
   if (angle !== undefined) bearing.style.rotate = angle + 'rad'
   warning.hidden = true
+  runeWarning.hidden = true
   if (!active) return
+  warning.classList.toggle('escape', !!opponent.escape)
   const spell = combat.rivalRune
   if (spell && spell.age < runeSpells[spell.mage].windup) {
-    const label = spell.mage === 'Stormcaller' ? 'Conduit' : spell.mage === 'Pyromancer' ? 'Flame wall' : 'Repulsion'
-    return showWarning(label, spell.age / runeSpells[spell.mage].windup, spell.point)
+    showWarning(kits[spell.mage].tactical, spell.age / runeSpells[spell.mage].windup, spell.point, runeWarning)
+  }
+  const incoming = combat.rivalCrush
+  if (incoming && incoming.age < crush.delay && inCrush(incoming, player.position, arena)) {
+    return showWarning('Arcane Crush · dodge', incoming.age / crush.delay, opponent.position)
   }
   for (const field of [hazard, mark]) {
     if (!field || field.age >= field.eruptsAt) continue
@@ -321,7 +327,7 @@ function showRound() {
     const label = duelist?.rush ? 'Incoming rush' : 'Counter slam'
     return showWarning(label, 1 - opponent.counterIn / counterTicks, opponent.position)
   }
-  if (opponent.escape) return showWarning('Escaping', 1 - opponent.attackIn / escapeCueTicks, opponent.escape.at(-1), true)
+  if (opponent.escape) return showWarning('Escaping', 1 - opponent.attackIn / escapeCueTicks, opponent.escape.at(-1))
   const enemy = combat.enemies.find(enemy => enemy.lockedAim)
   const cue = duelist ? attackCue(duelist) : windupTicks
   if (enemy) {
@@ -359,6 +365,9 @@ function updateHud(aim: ReturnType<typeof view.aim>, preview?: GroundTarget, pla
   crosshair.classList.toggle('opponent', !placing && (kind === 'opponent' || kind === 'vault'))
   crosshair.classList.toggle('snapped', !!preview?.snapped)
   crosshair.classList.toggle('targeting', !!plan || !!preview)
+  const focus = combat.mage === 'Battlemage' && !placing && targetCrush(player, aim, activeEnemies(combat))
+  crosshair.classList.toggle('crush', !!focus && combat.enemies.some(enemy =>
+    !enemy.disabled && !enemy.invulnerable && inCrush(focus, enemy.position, arena)))
   const detonate = combat.mage === 'Stormcaller' && !placing && aimDetonation(combat, player.position, aim)
   crosshair.classList.toggle('detonate', !!detonate)
   let cue = ''
@@ -378,6 +387,9 @@ function updateHud(aim: ReturnType<typeof view.aim>, preview?: GroundTarget, pla
   if (tacticalStatus.textContent !== rune) tacticalStatus.textContent = rune
   const count = combat.hits + (combat.hits === 1 ? ' hit' : ' hits')
   if (hits.textContent !== count) hits.textContent = count
+  damage.hidden = !playing || !!combat.result || !combat.recentHits.length
+  const report = combat.recentHits.slice(0, 3).map(hit => hit.damage + ' · ' + hit.spell).join('\n')
+  if (damage.textContent !== report) damage.textContent = report
   let label = combat.mage === 'Stormcaller' ? 'Aim at rune' : 'Aim to lock'
   if (kind) label = kind === 'backdraft' ? 'Ready' : kind === 'orbit' ? 'Rune locked' : kind
   else if (!player.charges) label = cooldownLabel(rechargeTicks - player.recharge)
@@ -426,7 +438,8 @@ function frame(now: number) {
       burstSound()
       showFeedback('Backdraft boosted')
     }
-    if (combat.rivalSweep?.age === 0) castSound('Battlemage')
+    if (combat.rivalCrush?.age === 0) duelCueSound()
+    if (combat.crush?.age === crush.delay || combat.rivalCrush?.age === crush.delay) crushSound()
     if (combat.mark?.age === 0) markSound()
     else if (releaseRupture) {
       acknowledge(signatureStatus, false)
@@ -445,6 +458,11 @@ function frame(now: number) {
     if (combat.fireballIn === fireball.windup) fireSound()
     if (combat.explosion !== lastExplosion) explosionSound()
     if (combat.shockwave?.age === 0) slamSound()
+    if (combat.shockwave?.age === slam.blockTicks && combat.slamCooldown > slam.cooldown) {
+      showFeedback('Slam missed · ' + cooldownLabel(slam.missCooldown))
+    } else if (combat.duelist && combat.counter?.age === slam.blockTicks && combat.opponent.counterCooldown > slam.cooldown) {
+      showFeedback('Rival missed Slam · ' + cooldownLabel(slam.missCooldown))
+    }
     const clash = combat.clash?.age === 0 ? combat.clash.kind : undefined
     if (clash || combat.interrupted) {
       clashSound()

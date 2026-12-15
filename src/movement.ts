@@ -40,11 +40,11 @@ export function createPlayer({ x, y, z }: Vector, arena = practice) {
 
 export type Player = ReturnType<typeof createPlayer>
 
-function difference(from: Vector, to: Vector) {
+export function difference(from: Vector, to: Vector) {
   return { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z }
 }
 
-function along(origin: Vector, direction: Vector, distance: number) {
+export function along(origin: Vector, direction: Vector, distance: number) {
   return {
     x: origin.x + direction.x * distance,
     y: origin.y + direction.y * distance,
@@ -52,7 +52,7 @@ function along(origin: Vector, direction: Vector, distance: number) {
   }
 }
 
-function scaled(v: Vector, factor: number) {
+export function scaled(v: Vector, factor: number) {
   return { x: v.x * factor, y: v.y * factor, z: v.z * factor }
 }
 

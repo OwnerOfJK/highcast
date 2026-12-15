@@ -5,7 +5,7 @@ import { settings, simulate, step, targetBurst, vault, type Mobility, type Playe
 import { activateRune, canRepel, distanceToLine, runePlan, runeSpells, visibleRune, type RunePlan } from './runes'
 import { hostile } from './projectiles'
 import { counterTicks, type Enemy } from './opponents'
-import { bolt, canDetonate, createMark, ember, fireball, kits, rupture, slam, strike, targetRupture, type Mage } from './spells'
+import { bolt, canDetonate, createMark, crush, ember, fireball, kits, placeCrush, rupture, slam, targetRupture, type Mage } from './spells'
 
 const ticks = (seconds: number) => Math.round(seconds / step)
 export const boltCueTicks = ticks(0.25)
@@ -28,6 +28,8 @@ export function createDuelist(mage: Mage) {
     strafeSpeed: 0,
     aimingAtMark: false,
     elapsed: 0,
+    lastRangedHit: 0,
+    flankAt: 0,
     moveIn: mage === 'Battlemage' ? ticks(1.6) : moveInterval,
     signatureIn: 0,
     runeIn: ticks(mage === 'Stormcaller' ? 2.35 : 0.9),
@@ -39,6 +41,14 @@ export function createDuelist(mage: Mage) {
 }
 
 type Duelist = ReturnType<typeof createDuelist>
+
+export function recordRangedHit(state: Duelist) {
+  if (state.mage !== 'Battlemage' || state.flankAt) return
+  if (state.lastRangedHit && state.elapsed - state.lastRangedHit <= ticks(1.5)) {
+    state.flankAt = state.elapsed + ticks(reaction)
+    state.lastRangedHit = 0
+  } else state.lastRangedHit = state.elapsed
+}
 
 function offset(from: Vector, to: Vector) {
   return { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z }
@@ -57,8 +67,10 @@ function visible(from: Vector, to: Vector) {
   return !firstHit(eye(from), offset(from, to), duel.solids)
 }
 
-function reposition(enemy: Enemy, target: Vector) {
+function reposition(enemy: Enemy, target: Vector, flank = false) {
   const origin = eye(enemy.position)
+  const approach = offset(origin, target)
+  const distance = Math.hypot(approach.x, approach.z)
   let best: Vector[] | undefined
   let bestScore = -Infinity
   for (const perch of perches) {
@@ -68,11 +80,15 @@ function reposition(enemy: Enemy, target: Vector) {
     const end = lock.path.at(-1)!
     const travel = Math.hypot(end.x - enemy.position.x, end.z - enemy.position.z)
     const range = Math.hypot(end.x - target.x, end.z - target.z)
+    if (flank) {
+      const side = (end.x - origin.x) * approach.z - (end.z - origin.z) * approach.x
+      if (Math.abs(side) < 5 * distance || range > Math.max(distance, 12)) continue
+    }
     const occupiedGallery = target.y > 0 && end.y === target.y && range < 6
     if (travel < 5 || range < 5 && !occupiedGallery) continue
     const repeat = enemy.recent.some(point => Math.hypot(point.x - end.x, point.z - end.z) < 5)
     const score = (occupiedGallery ? 60 : 0) + (visible(end, target) ? 20 : 0)
-      - Math.abs(14 - range) - 0.25 * travel - (repeat ? 25 : 0)
+      - Math.abs((flank ? 9 : 14) - range) - 0.25 * travel - (repeat ? 25 : 0)
     if (score > bestScore) {
       best = lock.path
       bestScore = score
@@ -175,18 +191,22 @@ function detonationTarget(combat: Combat, player: Player, state: Duelist) {
 }
 
 export function attackCue(state: Duelist) {
+  if (state.mage === 'Battlemage') return crush.delay
   return state.castingFireball ? fireball.windup : boltCueTicks
 }
 
 function attack(combat: Combat, player: Player, state: Duelist) {
   const enemy = combat.opponent
-  const melee = state.mage === 'Battlemage'
   if (enemy.attackIn > 0) enemy.attackIn--
-  if (!enemy.lockedAim) {
+  if (state.mage === 'Battlemage') {
+    if (enemy.attackIn || state.sight < ticks(reaction)) return
+    const { x, y, z } = offset(enemy.position, player.position)
+    if (Math.hypot(x, y, z) > crush.reach) return
+    combat.rivalCrush = placeCrush(enemy.position, aimAttack(enemy, player, state), duel)
+  } else if (!enemy.lockedAim) {
     if (enemy.attackIn > boltCueTicks || state.sight < ticks(reaction)) return
     const { x, y, z } = offset(enemy.position, player.position)
     const range = Math.hypot(x, y, z)
-    if (melee && range > strike.reach + (enemy.path.length ? 4 : 0)) return
     const ring = combat.hazard
     if (ring && ring.age < rupture.arm - boltCueTicks && range < 7) return
     state.castingFireball = state.mage === 'Pyromancer' && !state.signatureIn && range < 28
@@ -196,13 +216,10 @@ function attack(combat: Combat, player: Player, state: Duelist) {
     enemy.lockedAim = target || aimAttack(enemy, player, state)
     enemy.attackIn = attackCue(state)
     return
-  }
-  if (enemy.attackIn) return
-  const position = eye(enemy.position)
-  const direction = unit(offset(position, enemy.lockedAim))
-  if (melee) {
-    combat.rivalSweep = { point: { ...enemy.position, y: enemy.position.y + 1.1 }, direction, age: 0 }
   } else {
+    if (enemy.attackIn) return
+    const position = eye(enemy.position)
+    const direction = unit(offset(position, enemy.lockedAim))
     const kind = state.castingFireball ? 'hostileFire' : state.mage === 'Stormcaller' ? 'enemy' : 'hostileEmber'
     const speed = attackSpeed(state)
     const velocity = { x: direction.x * speed, y: direction.y * speed, z: direction.z * speed }
@@ -324,7 +341,7 @@ function chooseMove(combat: Combat, player: Player, state: Duelist): { launch?: 
   const away = { x: -forward.x, y: 0, z: -forward.z }
   const sign = Math.floor(state.elapsed / ticks(1.25)) % 2 ? 1 : -1
   const side = { x: forward.z * sign, y: 0, z: -forward.x * sign }
-  const melee = state.mage === 'Battlemage'
+  const battlemage = state.mage === 'Battlemage'
   const focused = state.sight >= ticks(reaction)
   state.walk = idle
 
@@ -353,11 +370,20 @@ function chooseMove(combat: Combat, player: Player, state: Duelist): { launch?: 
   }
 
   if (enemy.grounded && threatenedByBolt(combat)) {
-    if (melee && !enemy.counterCooldown) {
+    if (battlemage && !enemy.counterCooldown) {
       state.armed = true
       return
     }
     if (!enemy.rollCooldown) return { roll: side }
+  }
+
+  if (state.flankAt && state.elapsed >= state.flankAt) {
+    state.flankAt = 0
+    if (focused && range > slam.radius) {
+      const path = enemy.charges && reposition(enemy, player.position, true)
+      if (path) return { launch: { kind: 'platform', path } }
+      if (enemy.grounded && !enemy.rollCooldown) return { roll: side }
+    }
   }
 
   if (focused && state.mage === 'Stormcaller' && !state.signatureIn && state.elapsed >= ticks(1.2) && range > 5) {
@@ -369,12 +395,12 @@ function chooseMove(combat: Combat, player: Player, state: Duelist): { launch?: 
   }
 
   const high = delta.y > 3
-  if (melee && focused && high && !enemy.grounded && enemy.charges) {
+  if (battlemage && focused && high && !enemy.grounded && enemy.charges) {
     const burst = targetBurst(position, eye(position), unit(delta), player.position, duel)
     if (burst?.kind === 'opponent') return { launch: burst }
   }
   const close = range <= slam.radius && Math.abs(delta.y) <= 0.5
-  if (melee && focused && enemy.grounded && (close || !state.moveIn)) {
+  if (battlemage && focused && enemy.grounded && (close || !state.moveIn)) {
     const origin = eye(position)
     const lock = targetBurst(position, origin, unit(delta), player.position, duel)
     const burst = !close && enemy.charges && lock?.kind === 'opponent' ? lock : undefined
@@ -386,12 +412,12 @@ function chooseMove(combat: Combat, player: Player, state: Duelist): { launch?: 
       enemy.counterIn = counterTicks
       return
     }
-    if (burst && range > strike.reach) return { launch: burst }
+    if (burst && range > crush.reach) return { launch: burst }
   }
 
   const seek = state.sight < -ticks(reaction)
   const pyro = state.mage === 'Pyromancer'
-  const distanceMove = melee ? range > settings.opponentRange || high : range < 10 || !!combat.rivalRune && range < 25
+  const distanceMove = battlemage ? range > settings.opponentRange || high : range < 10 || !!combat.rivalRune && range < 25
   const searching = state.sight < -ticks(2)
   const angle = Math.floor(-state.sight / ticks(5)) * Math.PI / 2
   const waypoint = { x: Math.cos(angle) * 40, y: 0, z: Math.sin(angle) * 40 }
@@ -402,9 +428,10 @@ function chooseMove(combat: Combat, player: Player, state: Duelist): { launch?: 
     if (launch) return { launch }
   }
   if (searching) state.walk = flank
+  else if (battlemage && focused && !close && range < crush.reach - 1 && enemy.counterCooldown) state.walk = side
   else if (pyro && high) state.walk = range < 26 ? away : range > 32 ? forward : side
-  else if (state.sight <= 0 || focused && range > (melee ? 3 : 24)) state.walk = forward
-  else if (!melee && range < 9) state.walk = away
+  else if (state.sight <= 0 || focused && range > (battlemage ? 3 : 24)) state.walk = forward
+  else if (!battlemage && range < 9) state.walk = away
   else if (state.elapsed % ticks(1.25) > ticks(0.82)) state.walk = side
 }
 
@@ -449,7 +476,7 @@ export function updateDuelist(combat: Combat, player: Player, state: Duelist) {
   if (state.armed && enemy.grounded) {
     state.armed = false
     combat.counter = { point: { ...enemy.position }, age: 0 }
-    enemy.counterCooldown = slam.cooldown
+    enemy.counterCooldown = slam.missCooldown
   }
   attack(combat, player, state)
 }

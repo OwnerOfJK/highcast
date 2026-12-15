@@ -3,6 +3,7 @@ import { fireball, impactDuration, rupture, slam, type Combat, type GroundTarget
 import { step } from './movement'
 import { type Arena, type Vector } from './arena'
 import { type Enemy } from './opponents'
+import { crush, type Crush } from './spells'
 import { gold, mesh, ring } from './shapes'
 
 const aqua = 0x53ffed
@@ -343,6 +344,49 @@ function fireMagic(scene: THREE.Scene) {
   }
 }
 
+function crushMagic(scene: THREE.Scene, hostile = false) {
+  const group = new THREE.Group()
+  scene.add(group)
+  const color = hostile ? 0xff5746 : aqua
+  const disks = [-1, 1].map(side => {
+    const rune = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 2.5),
+      new THREE.MeshBasicMaterial({ color, map: seal, transparent: true, depthWrite: false, side: THREE.DoubleSide }))
+    const rim = new THREE.Mesh(new THREE.RingGeometry(1.195, 1.24, 64),
+      new THREE.MeshBasicMaterial({ color: hostile ? 0xffb278 : 0xffedb7, side: THREE.DoubleSide, transparent: true, depthWrite: false }))
+    rune.add(rim)
+    group.add(rune)
+    const glow = light(group, halo, color, 2)
+    return { side, rune, rim, glow }
+  })
+  const flash = light(group, halo, color, 3.8)
+  const sparks = motes(group, 16)
+  return (cast?: Crush) => {
+    group.visible = !!cast
+    if (!cast) return
+    group.position.copy(cast.point)
+    group.rotation.y = cast.yaw
+    const closing = Math.min(1, cast.age / crush.delay)
+    const burst = Math.max(0, (cast.age - crush.delay) / (crush.duration - crush.delay))
+    const gap = crush.radius * (1 - closing ** 3)
+    for (const { side, rune, rim, glow } of disks) {
+      rune.position.x = side * gap
+      rune.rotation.set(0, side * (0.9 + closing * 0.4), side * (closing * 1.4 + burst))
+      rune.scale.setScalar(0.86 + 0.14 * closing - burst * 0.7)
+      rune.material.opacity = rim.material.opacity = (1 - burst) ** 3
+      glow.position.copy(rune.position)
+      glow.material.opacity = 0.36 * (1 - burst)
+    }
+    flash.material.opacity = closing ** 6 * (1 - burst) ** 3
+    sparks.forEach((spark, i) => {
+      const angle = i * 2.4
+      const r = gap * 1.2 + 1.6 * Math.sqrt(burst)
+      spark.position.set(Math.sin(angle) * r, Math.cos(angle) * r, Math.cos(i * 5) * r * 0.6)
+      spark.rotation.z = -angle
+      spark.scale.set(0.03, 0.16, 0.03).multiplyScalar(1 - burst)
+    })
+  }
+}
+
 function slamMagic(scene: THREE.Scene, hostile = false) {
   const wave = new THREE.Group()
   scene.add(wave)
@@ -406,6 +450,8 @@ export function spellEffects(scene: THREE.Scene, camera: THREE.Camera) {
   const drawCounter = slamMagic(scene, true)
   const drawEscape = escapeMagic(scene)
   const drawFire = fireMagic(scene)
+  const drawCrush = crushMagic(scene)
+  const drawRivalCrush = crushMagic(scene, true)
   const drawSlam = slamMagic(scene)
   const drawClash = clashMagic(scene)
   const orbs: Record<Projectile['kind'], ReturnType<typeof createOrb>[]> = { bolt: [], enemy: [], ember: [], hostileEmber: [], fireball: [], hostileFire: [] }
@@ -419,6 +465,8 @@ export function spellEffects(scene: THREE.Scene, camera: THREE.Camera) {
     drawEscape(combat.opponent, combat.duelist)
     drawCounter(combat.counter, !!combat.duelist)
     drawFire(combat)
+    drawCrush(combat.crush)
+    drawRivalCrush(combat.rivalCrush)
     drawSlam(combat.shockwave)
     drawClash(combat.clash)
     for (const kind of ['bolt', 'enemy', 'ember', 'hostileEmber', 'fireball', 'hostileFire'] as const) {
