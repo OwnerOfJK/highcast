@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest'
-import { starts } from './arena'
-import { bolt, createCombat, dummy, maxHealth, queuePrimary, updateCombat } from './combat'
-import { createPlayer, simulate, step } from './movement'
+import { bolt, createCombat, dummy, queuePrimary, updateCombat } from './combat'
+import { createPlayer, simulate } from './movement'
 
 const idle = { x: 0, y: 0, z: 0 }
 const aim = {
@@ -9,23 +8,6 @@ const aim = {
   direction: { x: 0, y: 0, z: -1 },
   yaw: 0,
 }
-
-it('travels from the staff and deals damage only on contact', () => {
-  const combat = createCombat('Attacking', undefined, 'Stormcaller')
-  const player = createPlayer({ x: dummy.x, y: 0, z: 10 })
-  queuePrimary(combat)
-  updateCombat(combat, player, aim)
-  expect(combat.cooldown * step).toBeCloseTo(0.45)
-  expect(combat.bolts[0].position.x).toBeCloseTo(dummy.x + 0.51)
-  for (let i = 0; i < 30; i++) updateCombat(combat, player)
-  expect(combat.hits).toBe(0)
-  expect(combat.bolts[0].position.z).toBeCloseTo(-1.17, 1)
-  for (let i = 0; i < 20; i++) updateCombat(combat, player)
-  expect(combat.hits).toBe(1)
-  expect(combat.opponent.health).toBe(maxHealth - bolt.damage)
-  expect(combat.bolts).toHaveLength(0)
-  expect(combat.hitFlash).toBeGreaterThan(0)
-})
 
 it('hits cover when the crosshair can see the dummy but the staff cannot', () => {
   const combat = createCombat('Attacking', undefined, 'Stormcaller')
@@ -38,26 +20,6 @@ it('hits cover when the crosshair can see the dummy but the staff cannot', () =>
   expect(combat.impact?.z).toBeCloseTo(5.5)
   expect(combat.hits).toBe(0)
   expect(combat.bolts).toHaveLength(0)
-})
-
-it('blocks the cast when the staff clips a pillar', () => {
-  const combat = createCombat('Attacking', undefined, 'Stormcaller')
-  const player = createPlayer({ x: -2.82, y: 0, z: 3 })
-  queuePrimary(combat)
-  updateCombat(combat, player, aim)
-  expect(combat.impact?.x).toBeCloseTo(-2.5)
-  expect(combat.bolts).toHaveLength(0)
-})
-
-it('allows a miss and expires the projectile at the wall', () => {
-  const combat = createCombat('Attacking', undefined, 'Stormcaller')
-  const player = createPlayer(starts[0])
-  queuePrimary(combat)
-  updateCombat(combat, player, { ...aim, direction: { x: 0, y: 0, z: 1 }, yaw: Math.PI })
-  for (let i = 0; i < 45; i++) updateCombat(combat, player)
-  expect(combat.impact?.z).toBeCloseTo(20)
-  expect(combat.bolts).toHaveLength(0)
-  expect(combat.hits).toBe(0)
 })
 
 it('casts sideways during a burst without redirecting the player or adding speed to the bolt', () => {

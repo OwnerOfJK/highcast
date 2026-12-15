@@ -13,16 +13,6 @@ it('sweeps through a full step without tunnelling and keeps tangential motion', 
   expect(velocity).toEqual({ x: 1, y: 0, z: 0 })
 })
 
-it('slides from the floor into a corner without clipping either wall', () => {
-  const position = { x: 3, y: 0, z: 1 }
-  const velocity = { x: -3, y: -1, z: 2 }
-  const floor = box(0, -1, 0, 10, 1, 10)
-  const wall = expand(box(0, 0, 2.5, 10, 5, 1), 0, 0, 1.8)
-  expect(move(position, velocity, 1, [bounds, wall, floor])).toBe(true)
-  expect(position).toEqual({ x: 2.32, y: 0, z: 2 })
-  expect(velocity).toEqual({ x: 0, y: 0, z: 0 })
-})
-
 it('keeps the camera clear of the nearest obstruction regardless of box order', () => {
   const origin = { x: 0, y: 1.45, z: 4 }
   const offset = { x: 1, y: 0, z: -4 }

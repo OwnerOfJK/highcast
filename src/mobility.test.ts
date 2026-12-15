@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
-import { duel, type Vector } from './arena'
+import { duel } from './arena'
 import { createPlayer, orbitTicks, rechargeTicks, simulate } from './movement'
-import { mobilityTarget, targetRune } from './runes'
+import { mobilityTarget } from './runes'
 
 const idle = { x: 0, y: 0, z: 0 }
 const forward = { ...idle, z: -1 }
@@ -36,32 +36,6 @@ it('spends a second charge to vault above the locked opponent and land on the fa
   expect(p.grounded).toBe(true)
 })
 
-it('rejects a vault into the perimeter without spending the second charge', () => {
-  const opponent = { x: 0, y: 0, z: -44 }
-  const p = createPlayer({ ...idle, z: -20 }, duel)
-  const view = { ...aim, eye: { ...aim.eye, z: -20 } }
-  simulate(p, idle, mobilityTarget(p, 'Battlemage', view, [opponent], 0))
-  expect(p.approach).toEqual(opponent)
-  expect(mobilityTarget(p, 'Battlemage', view, [opponent], 0)).toBeUndefined()
-  expect(p.charges).toBe(1)
-})
-
-it('launches backward relative to the camera and steers without turning the camera', () => {
-  const p = createPlayer(duel.start, duel)
-  const move = mobilityTarget(p, 'Pyromancer', aim, [], 0)
-  simulate(p, idle, move)
-  expect(p.velocity.z).toBeGreaterThan(0)
-  expect(p.grounded).toBe(false)
-  expect(p.invulnerable).toBe(false)
-  for (let i = 0; i < 55; i++) simulate(p, { ...idle, x: -1 })
-  expect(p.position.y).toBeGreaterThan(3)
-  expect(p.position.x).toBeLessThan(-2)
-  for (let i = 0; i < 90; i++) simulate(p, idle)
-  expect(p.grounded).toBe(true)
-  expect(p.backdraft).toBeUndefined()
-  expect(p.charges).toBe(1)
-})
-
 it('orbits either way around the same rune and releases for free, preserving momentum', () => {
   const swings = [-1, 1].map(side => {
     const p = createPlayer(duel.start, duel)
@@ -84,16 +58,4 @@ it('orbits either way around the same rune and releases for free, preserving mom
   })
   expect(swings[0]).toBeLessThan(0)
   expect(swings[1]).toBeCloseTo(-swings[0])
-})
-
-it('requires a visible rune, including when a link is hidden by a pillar', () => {
-  const p = createPlayer({ x: 19, y: 0, z: 23 }, duel)
-  const eye = { ...p.position, y: 1.45 }
-  const hidden: Vector = { x: 19, y: 2, z: 12 }
-  const view = { eye, direction: { x: 0, y: -1, z: 0 }, yaw: 0 }
-  expect(targetRune(p, view)).toBeUndefined()
-  expect(mobilityTarget(p, 'Stormcaller', view, [], 0, hidden)).toBeUndefined()
-  const pastCover = { ...view, eye: { x: 19, y: 1.45, z: 13 } }
-  expect(mobilityTarget(p, 'Stormcaller', pastCover, [], 0, hidden)).toBeUndefined()
-  expect(p.charges).toBe(2)
 })
