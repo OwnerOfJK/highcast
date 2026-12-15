@@ -12,7 +12,7 @@ The open courtyard tests whether you can keep watching your opponent while choos
 | --- | --- |
 | Space or W + Space | Fly to the aimed ledge or close to about 2.5 m from the dummy. Tap Space again during an approach to vault. |
 | A or D + Space | Fly to the nearest reachable ledge on that side, level with you or ahead in the direction the camera faces. Ledges behind you are excluded. A mint arrow points to offscreen landings. If no ledge qualifies, keep the charge. |
-| S + Space | Fly 6 m straight back relative to the camera, even without a target. If the route is blocked, keep the charge. |
+| S + Space | Fly to the nearest reachable ledge behind you, including diagonally behind either shoulder. If none is reachable, keep the charge. |
 | Shift + direction | Roll to dodge on the ground. |
 
 **Left click** casts Gravitational Pull. Mint brackets indicate a clear shot within 8 m. Pull deals 10 damage and draws the dummy up to 2.5 m toward you without interrupting its cast. The cooldown is 3 seconds.

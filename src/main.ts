@@ -115,7 +115,6 @@ gui.add(settings, 'burst', 20, 75, 0.25).name('Burst speed')
 gui.add(settings, 'opponentRange', 8, 40, 0.5).name('Opponent range')
 gui.add(propulsion, 'opponentAngle', 4, 30, 1).name('Court rival (°)')
 gui.add(propulsion, 'ledgeAngle', 4, 25, 1).name('Court ledge (°)')
-gui.add(propulsion, 'retreatDistance', 3, 10, 0.5).name('Court retreat (m)')
 gui.add(settings, 'assist', 0, 3, 0.05).name('Edge assist (m)')
 gui.add(settings, 'arrivalDistance', 1.5, 4, 0.1).name('Stop distance (m)')
 gui.add(settings, 'tolerance', 0, 0.6, 0.05).name('Opponent margin (m)')
@@ -385,10 +384,10 @@ function signatureLabel() {
 function routeLabel(target: Mobility) {
   if (target.kind === 'platform') {
     if (!target.side) return 'Ledge'
-    return target.side > 0 ? 'Right ledge' : 'Left ledge'
+    if (target.side === 'back') return 'Rear ledge'
+    return target.side === 'right' ? 'Right ledge' : 'Left ledge'
   }
   if (target.kind === 'opponent') return 'Approach'
-  if (target.kind === 'retreat') return 'Retreat'
   return 'Vault'
 }
 
@@ -398,7 +397,7 @@ function updateHud(aim: ReturnType<typeof view.render>) {
   const court = player.arena === courtyard
   crosshair.classList.toggle('assisted', !placing && kind === 'platform')
   crosshair.classList.toggle('anchor', !placing && (kind === 'anchor' || kind === 'orbit'))
-  crosshair.classList.toggle('opponent', !placing && (kind === 'opponent' || kind === 'vault' || kind === 'retreat'))
+  crosshair.classList.toggle('opponent', !placing && (kind === 'opponent' || kind === 'vault'))
   crosshair.classList.toggle('snapped', !!preview?.snapped)
   crosshair.classList.toggle('targeting', !!plan || !!preview)
   const crushTarget = !court && combat.mage === 'Battlemage' && !placing && targetCrush(player, aim, activeEnemies(combat))

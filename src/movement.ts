@@ -147,9 +147,11 @@ function approachPlatform(start: Vector, { min, max }: Box, point: Vector, arena
   }, Infinity, arena.obstacles)
 }
 
+export type LedgeDirection = 'left' | 'right' | 'back'
+
 export type BurstTarget =
-  | { kind: 'platform'; path: Vector[]; side?: number }
-  | { kind: 'anchor' | 'vault' | 'retreat'; path: Vector[] }
+  | { kind: 'platform'; path: Vector[]; side?: LedgeDirection }
+  | { kind: 'anchor' | 'vault'; path: Vector[] }
   | { kind: 'opponent'; path: Vector[]; opponent: Vector }
 
 export type Mobility = BurstTarget
