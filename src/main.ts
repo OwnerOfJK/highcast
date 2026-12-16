@@ -401,7 +401,8 @@ function updateHud(aim: ReturnType<typeof view.render>) {
   crosshair.classList.toggle('snapped', !!preview?.snapped)
   crosshair.classList.toggle('targeting', !!plan || !!preview)
   const crushTarget = !court && combat.mage === 'Battlemage' && !placing && targetCrush(player, aim, activeEnemies(combat))
-  const brackets = court ? !combat.cooldown && waveTargetDepth(launchForceWave(player, aim), combat.opponent) !== undefined :
+  const wave = court && !combat.cooldown && launchForceWave(player, aim, combat.opponent)
+  const brackets = court ? !!wave && waveTargetDepth(wave, combat.opponent) !== undefined :
     !!crushTarget && combat.enemies.some(enemy => !enemy.disabled && !enemy.invulnerable && inCrush(crushTarget, enemy.position, arena))
   crosshair.classList.toggle('crush', brackets)
   const detonate = combat.mage === 'Stormcaller' && !placing && aimDetonation(combat, player.position, aim)

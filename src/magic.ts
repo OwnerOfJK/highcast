@@ -486,7 +486,7 @@ function forceWaveMagic(scene: THREE.Scene) {
     if (!wave) return
     group.position.copy(wave.origin).addScaledVector(wave.direction, wave.distance)
     group.lookAt(toward.copy(group.position).add(wave.direction))
-    const fade = Math.min(1, (forceWave.reach - wave.distance) / 0.9)
+    const fade = Math.max(0.4, Math.min(1, (forceWave.maxGap - wave.gap) / 1.5))
     material.opacity = fade
     sigil.material.opacity = 0.7 * fade
     sigil.material.rotation = wave.distance * 0.36

@@ -1,12 +1,12 @@
 import { aimDistance, box, courtyard, duel, gauntlet, hunt, opponentBounds, practice, type Box, type Vector } from './arena'
 import { firstHit } from './collision'
-import { along, cancelMotion, createPlayer, settings, step, type Player } from './movement'
+import { along, cancelMotion, createPlayer, difference, settings, step, type Player } from './movement'
 import { dive } from './propulsion'
 import { advanceProjectiles, hostile, type Projectile } from './projectiles'
 import { disableTicks, interruptCast, maxHealth, opponents, updateOpponents, type Enemy } from './opponents'
 import { createDuelist, recordRangedHit, updateDuelist } from './duel'
 import {
-  bolt, canDetonate, courtKit, courtSlam, createMark, crush, ember, fireball, forceWave, inCrush, kits,
+  bolt, canDetonate, chest, courtKit, courtSlam, createMark, crush, ember, fireball, forceWave, inCrush, kits,
   launchForceWave, rupture, slam, targetCrush, targetRupture, waveTargetDepth,
   type Aim, type Crush, type ForceWave, type GroundTarget, type Mage, type Mark,
 } from './spells'
@@ -338,19 +338,23 @@ function pushInDirection(target: Player, x: number, z: number, push: number) {
   target.pushRemaining = slam.duration
 }
 
-function advanceForceWaves(combat: Combat) {
+function advanceForceWaves(combat: Combat, player: Player) {
   const enemy = combat.opponent
+  const caster = chest(player.position)
   combat.forceWaves = combat.forceWaves.filter(wave => {
     wave.distance = Math.min(wave.limit, wave.distance + forceWave.speed * step)
+    const point = along(wave.origin, wave.direction, wave.distance)
+    const { x, y, z } = difference(caster, point)
+    wave.gap = Math.hypot(x, y, z)
+    if (wave.gap > forceWave.maxGap + 1e-8) return false
     const depth = waveTargetDepth(wave, enemy)
     if (depth !== undefined && Math.abs(wave.distance - depth) <= 0.5) {
       hitOpponent(combat, enemy, forceWave.damage, courtKit.primary)
       pushInDirection(enemy, wave.heading.x, wave.heading.z, forceWave.push)
-      combat.impact = { ...enemy.position, y: enemy.position.y + 1.1 }
+      combat.impact = chest(enemy.position)
     } else {
       if (wave.distance < wave.limit) return true
-      if (wave.limit === forceWave.reach) return false
-      combat.impact = along(wave.origin, wave.direction, wave.limit)
+      combat.impact = point
     }
     combat.impactTime = impactDuration
     return false
@@ -543,7 +547,7 @@ function advanceCombat(combat: Combat, player: Player, aim?: Aim) {
   advanceBolts(combat, player)
   if (!combat.playerHealth && !combat.duelist) return false
   if (!combat.duelist) updateOpponents(combat, player)
-  if (combat.forceWaves.length) advanceForceWaves(combat)
+  if (combat.forceWaves.length) advanceForceWaves(combat, player)
   resolveCrushes(combat, player)
   applyWaves(combat, player)
   updateRupture(combat, aim)
@@ -556,7 +560,7 @@ function advanceCombat(combat: Combat, player: Player, aim?: Aim) {
   combat.buffered = 0
   combat.primaryAge = 0
   combat.cooldown = Math.round(combat.kit.attack.cooldown / step)
-  if (combat.arena === courtyard) combat.forceWaves.push(launchForceWave(player, aim))
+  if (combat.arena === courtyard) combat.forceWaves.push(launchForceWave(player, aim, combat.opponent))
   else if (combat.mage === 'Battlemage') combat.crush = targetCrush(player, aim, activeEnemies(combat))
   else fire(combat, player.position, aim, combat.mage === 'Pyromancer' ? 'ember' : 'bolt')
   return true

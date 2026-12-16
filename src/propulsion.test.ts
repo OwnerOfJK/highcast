@@ -123,6 +123,26 @@ it('overtakes Force Wave, vaults and Slams the dummy back into the approaching w
   expect(Math.hypot(enemy.position.x - player.position.x, enemy.position.z - player.position.z)).toBeLessThan(combat.slam.radius)
 })
 
+it('reaches a distant dummy only while the Battlemage stays within 14 m of the wave', () => {
+  const { player, enemy, combat, burst, advance } = court()
+  enemy.position.z = -8
+  queuePrimary(combat)
+  advance(1 + 1.75 / step)
+  expect(combat.forceWaves).toHaveLength(1)
+  advance(1)
+  expect(combat.forceWaves).toHaveLength(0)
+
+  advance(combat.cooldown)
+  queuePrimary(combat)
+  advance(1.5 / step)
+  burst()
+  advance(1 / step)
+  expect(player.position.z).toBeCloseTo(-5.5)
+  expect(combat.forceWaves[0].distance).toBeGreaterThan(14)
+  advance(30)
+  expect(enemy.health).toBe(88)
+})
+
 it('lets the dummy sidestep a committed wave and catch a second cast with cooldowns off', () => {
   const { player, combat, enemy, advance } = court(2)
   queuePrimary(combat)

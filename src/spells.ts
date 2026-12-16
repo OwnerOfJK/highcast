@@ -17,7 +17,7 @@ export const slam = {
   radius: 3.5, damage: 24, push: 5, blockTicks: Math.round(0.15 / step), duration: Math.round(0.3 / step),
   cooldown: Math.round(3 / step), missCooldown: Math.round(4.5 / step),
 }
-export const forceWave = { width: 4, height: 2, speed: 8, reach: 14, damage: 12, push: 4, cooldown: 3 }
+export const forceWave = { width: 4, height: 2, speed: 8, maxGap: 14, damage: 12, push: 4, cooldown: 3 }
 export const courtSlam = { ...slam, damage: 32, cooldown: Math.round(6 / step), missCooldown: Math.round(6 / step) }
 
 export const kits = {
@@ -40,24 +40,26 @@ export type Mage = keyof typeof kits
 export type Aim = { eye: Vector; direction: Vector; yaw: number }
 export type Crush = { point: Vector; yaw: number; age: number }
 
-function chest(position: Vector) {
+export function chest(position: Vector) {
   return { ...position, y: position.y + 1.1 }
 }
 
-export function launchForceWave(player: Player, aim: Aim) {
+export function launchForceWave(player: Player, aim: Aim, opponent: Player) {
   const origin = chest(player.position)
   const { eye, direction: ray } = aim
-  const offset = difference(eye, origin)
-  const depth = offset.x * ray.x + offset.y * ray.y + offset.z * ray.z
-  const end = along(eye, ray, depth + forceWave.reach)
+  function depth(point: Vector) {
+    const { x, y, z } = difference(eye, point)
+    return x * ray.x + y * ray.y + z * ray.z
+  }
+  const end = along(eye, ray, Math.max(depth(origin) + forceWave.maxGap, depth(chest(opponent.position))))
   const delta = difference(origin, end)
   const direction = scaled(delta, 1 / Math.hypot(delta.x, delta.y, delta.z))
   const horizontal = Math.hypot(direction.x, direction.z)
   const heading = horizontal > 1e-8
     ? { x: direction.x / horizontal, z: direction.z / horizontal }
     : { x: -Math.sin(aim.yaw), z: -Math.cos(aim.yaw) }
-  const hit = firstHit(origin, scaled(direction, forceWave.reach), player.arena.solids)
-  return { origin, direction, heading, distance: 0, limit: forceWave.reach * (hit?.time ?? 1) }
+  const hit = firstHit(origin, scaled(direction, aimDistance), player.arena.solids)
+  return { origin, direction, heading, distance: 0, gap: 0, limit: hit ? aimDistance * hit.time : Infinity }
 }
 
 export type ForceWave = ReturnType<typeof launchForceWave>
