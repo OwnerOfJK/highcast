@@ -53,9 +53,11 @@ it('lets a short rush connect and reverses an immediate Slam after a longer appr
       expect(player.grounded).toBe(true)
       expect(player.charges).toBe(1)
       expect(opponent.reversal > 0).toBe(distance === 24)
+      const healthBeforeSlam = player.health
       queueSlam(player)
       updateCombat(combat)
       expect(opponent.health).toBe(distance === 10 ? 100 - slam.damage : 100)
+      expect(healthBeforeSlam - player.health).toBe(distance === 10 ? 0 : 10)
     }
   }
 })
@@ -76,6 +78,7 @@ it('commits to a warned rush and spends Slam on landing even if the player rever
   expect(opponent.charges).toBe(1)
   expect(opponent.slamCooldown).toBe(slam.cooldown)
   expect(player.reversed).toBe(true)
+  expect(opponent.health).toBe(90)
   expect(opponent.pushRemaining).toBeGreaterThan(0)
   expect(player.health).toBe(100)
 })
@@ -247,7 +250,8 @@ it('spends the Shatter wall and repels only the Architect on an impact reversal'
   reverse(player)
   updateCombat(combat)
   expect(player.reversed).toBe(true)
-  expect(player.health + opponent.health).toBe(200)
+  expect(opponent.health).toBe(90)
+  expect(player.health).toBe(100)
   expect(player.pushRemaining).toBe(0)
   expect(opponent.velocity.z).toBeLessThan(0)
   expect(combat.walls).toHaveLength(0)

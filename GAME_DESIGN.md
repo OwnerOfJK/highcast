@@ -13,7 +13,7 @@ Highcast is a solo browser prototype for a wizard duel. Win openings by anticipa
 
 Use WASD to move and the mouse to aim. You can cast in motion, including in the air. Press a primary spell or Ground Slam up to 100 ms early to queue one cast. Each hit shows its damage and spell beside the crosshair.
 
-**Arcane Reversal.** Tap Shift in any direction, including mid-flight. The first hit in 150 ms is reversed. Force Wave goes back toward the caster. Refraction and practice bolts follow your crosshair at contact. Returned spells can be reversed again. Against Ground Slam or Shatter you hold your ground and throw the attacker back 5 m without dealing damage. Shatter still spends the wall.
+**Arcane Reversal.** Tap Shift in any direction, including mid-flight. The first hit in 150 ms is reversed. Force Wave goes back toward the caster. Refraction and practice bolts follow your crosshair at contact. Returned spells can be reversed again. Against Ground Slam or Shatter you hold your ground, deal 10 damage and throw the attacker back 5 m. Shatter still spends the wall.
 
 A catch immediately restores casting and Reversal. A miss leaves you exposed for 500 ms. You can move, aim and use Space throughout, but you cannot cast with either mouse button or reverse again until the red outline fades.
 

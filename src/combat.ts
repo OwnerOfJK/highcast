@@ -9,6 +9,7 @@ import { dive } from './propulsion'
 import { chest, forceWave, kits, launchForceWave, refraction, slam, waveTargetDepth, type Aim, type ForceWave, type Wizard } from './spells'
 
 export const maxHealth = 100
+const reversalDamage = 10
 export const impactDuration = 0.32
 export const damageFlashDuration = 0.35
 export const staffTip = { x: 0.51, y: 1.82, z: -0.18 }
@@ -147,6 +148,7 @@ function updateSlam(combat: Combat, caster: Fighter, target: Fighter, yaw: numbe
   if (!withinWave(wave.point, target, slam.radius)) return
   wave.hit = true
   if (catchSpell(target)) {
+    damage(combat, caster, reversalDamage, 'Arcane Reversal')
     pushAway(caster, target.position, yaw + Math.PI, slam.push)
     return
   }
@@ -171,6 +173,7 @@ function resolveShatter(combat: Combat, caster: Fighter, target: Fighter) {
   const delta = difference(origin, chest(target.position))
   if (Math.hypot(delta.x, delta.y, delta.z) > shatter.radius || firstHit(origin, delta, caster.solids)) return
   if (catchSpell(target)) {
+    damage(combat, caster, reversalDamage, 'Arcane Reversal')
     pushAway(caster, target.position, wall.yaw + Math.PI, shatter.push)
     return
   }
