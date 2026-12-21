@@ -152,13 +152,14 @@ export function updateOpponent(combat: Combat) {
   }
 
   const sight = observe(combat)
-  const { distance, forward, side, yaw, visible, focused, target } = sight
-  const ready = opponent.grounded && !opponent.pushRemaining && !opponent.rollRemaining
+  const { distance, yaw, visible, focused, target } = sight
+  const ready = opponent.grounded && !opponent.pushRemaining && !opponent.reversal && !opponent.exposed
   const brawler = opponent.role === 'Battlemage'
   let launch: Mobility | undefined
   let primary: Aim | undefined
   let slamNow = false
-  let roll: Vector | undefined
+  const reverse = ready && !bot.slamOnArrival && defend(combat)
+  if (reverse) bot.cue = undefined
   if (bot.wait > 0) bot.wait--
   if (opponent.pushRemaining) bot.slamOnArrival = false
   if (bot.cue) {
@@ -181,36 +182,27 @@ export function updateOpponent(combat: Combat) {
     }
   } else if (shouldVault(combat)) {
     launch = rush(combat, sight)
-  } else if (ready && !bot.wait && !bot.slamOnArrival) {
+  } else if (ready && !reverse && !bot.wait && !bot.slamOnArrival) {
     if (bot.flankAt && bot.elapsed >= bot.flankAt) {
       bot.flankAt = 0
       if (focused && distance > slam.radius) {
         if (brawler && opponent.charges) launch = reposition(combat, true)
-        if (!launch && !opponent.rollCooldown) roll = side
+        if (!launch) bot.side *= -1
       }
     }
-    if (!launch && !roll) chooseSpell(combat, sight)
+    if (!launch) chooseSpell(combat, sight)
     const seek = bot.sight < -0.5 / step || distance > settings.opponentRange
-    if (!launch && !roll && brawler && opponent.charges && !bot.cue && !bot.moveIn && seek) {
+    if (!launch && brawler && opponent.charges && !bot.cue && !bot.moveIn && seek) {
       launch = reposition(combat, false)
     }
   }
 
-  if (ready && !launch && !roll && !slamNow && !bot.slamOnArrival) {
-    const defense = defend(combat, sight)
-    if (defense?.slam) slamNow = true
-    else if (defense?.roll) roll = defense.roll
-    else if (brawler && !opponent.rollCooldown && !opponent.slamCooldown && focused && !opponent.charges &&
-      distance > slam.radius && distance < slam.radius + 1.75) {
-      roll = forward
-    }
-  }
   if (launch) launched(combat, launch)
-  simulate(opponent, footwork(combat, sight), launch, roll)
+  simulate(opponent, footwork(combat, sight), launch)
   if (bot.slamOnArrival && !bot.cue && opponent.grounded) {
     bot.slamOnArrival = false
     slamNow = true
   }
   if (ready && !bot.cue && Math.hypot(opponent.velocity.x, opponent.velocity.z) < 0.2) bot.side *= -1
-  return { primary, slam: slamNow, yaw }
+  return { primary, slam: slamNow, yaw, reverse }
 }

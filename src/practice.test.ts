@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { courtyard } from './arena'
-import { createCombat, queueSlam, updateCombat, type Mode } from './combat'
+import { createCombat, queueSlam, reverse, updateCombat, type Mode } from './combat'
 import { rechargeTicks, simulate, type Mobility } from './movement'
 import { propulsionTarget } from './propulsion'
 
@@ -32,14 +32,15 @@ it('lets the Battlemage pursue the mobile dummy onto a ledge', () => {
   expect(gap).toBeLessThanOrEqual(3)
 })
 
-it('can roll through an incoming bolt at the opponent burst distance', () => {
+it('can reverse an incoming bolt at the opponent burst distance', () => {
   const { combat, player, advance } = practice('Attacking')
   player.position.z = 2.5
   advance(240)
   expect(combat.bolts).toHaveLength(1)
-  simulate(player, idle, undefined, { x: 0, y: 0, z: -1 })
+  reverse(player)
   updateCombat(combat)
-  advance(18)
+  advance(40)
+  expect(combat.opponent.health).toBe(85)
   expect(player.health).toBe(100)
   expect(combat.bolts).toHaveLength(0)
 })

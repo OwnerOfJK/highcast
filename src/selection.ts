@@ -7,8 +7,8 @@ const badges = {
 }
 
 const tips = {
-  Architect: ['Split off your wall', 'Look down to build closer', 'Dodge on foot', 'Dash into your wall'],
-  Battlemage: ['Push 4 m · Stay within 14 m', 'Dive in flight', 'Dodge on foot', 'Aim near a rival or ledge'],
+  Architect: ['Split off your wall', 'Look down to build closer', 'Tap just before impact', 'Dash into your wall'],
+  Battlemage: ['Push 4 m · Stay within 14 m', 'Dive in flight', 'Tap just before impact', 'Aim near a rival or ledge'],
 }
 
 const tactics = {
@@ -48,7 +48,7 @@ export function setupRoster(onChange: () => void) {
     opponent.hidden = arena !== duel
     const mage = picks.player
     const kit = kits[mage]
-    const actions = [kit.primary, kit.signature, 'Roll', kit.mobility]
+    const actions = [kit.primary, kit.signature, 'Reversal', kit.mobility]
     const inputs = ['LMB', 'RMB', 'Shift', 'Space']
     const notes = tips[mage]
     document.querySelector('#charge strong')!.textContent = kit.mobility
@@ -57,7 +57,7 @@ export function setupRoster(onChange: () => void) {
     document.documentElement.style.setProperty('--magic', '#' + kit.color.toString(16))
     loadout.innerHTML = actions.map((action, i) =>
       `<div><kbd>${inputs[i]}</kbd> ${action}<span>${notes[i]}</span></div>`).join('')
-    hint.textContent = tactics[mage]
+    hint.textContent = tactics[mage] + ' Shift catches a spell for 150 ms. Miss and casting locks for 0.5 s.'
   }
   return { picks, show }
 }

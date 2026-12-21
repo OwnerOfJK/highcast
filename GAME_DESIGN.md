@@ -9,11 +9,15 @@ Highcast is a solo browser prototype for a wizard duel. Win openings by anticipa
 | Left click | Force Wave | Refraction |
 | Right click | Ground Slam | Manifest |
 | Space | Propulsion | Shatter |
-| Shift + direction | Roll | Roll |
+| Shift | Arcane Reversal | Arcane Reversal |
 
 Use WASD to move and the mouse to aim. You can cast in motion, including in the air. Press a primary spell or Ground Slam up to 100 ms early to queue one cast. Each hit shows its damage and spell beside the crosshair.
 
-Roll moves 3.5 m over 250 ms and protects you for the first 150 ms. It requires ground contact and recharges in 3 seconds. The diamonds track Propulsion for the Battlemage and Manifest for the Architect. Both have two charges, refilling one every 5 seconds. Spending the second preserves progress on the first.
+**Arcane Reversal.** Tap Shift in any direction, including mid-flight. The first hit in 150 ms is reversed. Force Wave goes back toward the caster. Refraction and practice bolts follow your crosshair at contact. Returned spells can be reversed again. Against Ground Slam or Shatter you hold your ground and throw the attacker back 5 m without dealing damage. Shatter still spends the wall.
+
+A catch immediately restores casting and Reversal. A miss leaves you exposed for 500 ms. You can move, aim and use Space throughout, but you cannot cast with either mouse button or reverse again until the red outline fades.
+
+The diamonds track Propulsion for the Battlemage and Manifest for the Architect. Both have two charges, refilling one every 5 seconds. Spending the second preserves progress on the first.
 
 ## Solo arenas
 
@@ -27,17 +31,17 @@ Choose either wizard in the courtyard. **T** cycles between the 13 m start, high
 - **Mobile** adds a predictable route between ledges. The dummy moves after every second shot.
 - **Passive** lets you practise combos. Only your spells move the dummy.
 
-**C** toggles spell cooldowns and unlimited charges without resetting the fight. Roll and dummy attacks keep their usual timing. The setting persists across resets and only applies in Free Practice. Shatter always requires a wall.
+**C** toggles spell cooldowns and unlimited charges without resetting the fight. Reversal and dummy attacks keep their usual timing. The setting persists across resets and only applies in Free Practice. Shatter always requires a wall.
 
 ### 2 · Duel
 
 Choose your wizard and opponent independently, including mirror matches. Fight in a 90 m circular hall with four blocks of cover, eight wall galleries and an open centre. The rival uses the same three spells, charges and cooldowns. Watch the red diamonds for remaining charges and the warning for the next cast. The first wizard to reach zero HP loses. A simultaneous knockout is a draw.
 
-The rival leads sustained strafes, changes angles under repeated fire and can roll away from a long, visible rush. Draw out the roll to open a three-second window for pursuit. A red circle marks the expected impact of Ground Slam or Shatter. A Battlemage can follow a Force Wave with Propulsion, vault past you and Slam on landing. An Architect can place a wall ahead of your escape and Shatter it.
+The rival leads sustained strafes, changes angles under repeated fire and can anticipate a long, visible rush. Delay Slam until the rival’s blue guard turns red. A red circle marks the expected impact of Ground Slam or Shatter. A Battlemage can follow a Force Wave with Propulsion, vault past you and Slam on landing. An Architect can place a wall ahead of your escape and Shatter it.
 
 ## Battlemage
 
-**Space · Propulsion.** Look roughly toward an opponent within 26 m or a ledge anywhere in the arena. Gold marks a combat destination and mint marks a ledge. Fly at 24 m/s with free camera control. An opponent lock flies straight and follows ordinary steps for up to 26 m of travel. A roll, dash, knockback or drop breaks tracking and leaves you headed for the last destination. A route blocked before launch costs nothing. Architect walls block flight and cannot be targeted or used as landing surfaces.
+**Space · Propulsion.** Look roughly toward an opponent within 26 m or a ledge anywhere in the arena. Gold marks a combat destination and mint marks a ledge. Fly at 24 m/s with free camera control. An opponent lock flies straight and follows ordinary steps for up to 26 m of travel. A dash, knockback or drop breaks tracking and leaves you headed for the last destination. A route blocked before launch costs nothing. Architect walls block flight and cannot be targeted or used as landing surfaces.
 
 | Input | Movement |
 | --- | --- |

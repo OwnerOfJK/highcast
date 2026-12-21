@@ -1,4 +1,5 @@
 import type { Vector } from './arena'
+import { shatter } from './architect'
 import { firstHit } from './collision'
 import type { Combat, Fighter } from './combat'
 import { along, difference, scaled, settings, step, type Mobility } from './movement'
@@ -124,34 +125,30 @@ function threatenedByBolt(combat: Combat) {
     const speed = Math.hypot(v.x, v.y, v.z)
     if (!speed) return false
     const time = (x * v.x + y * v.y + z * v.z) / (speed * speed)
-    if (time <= 0 || time > slam.radius / speed + 0.1) return false
+    if (time <= 0 || time > 0.115) return false
     if (Math.hypot(x - v.x * time, y - v.y * time, z - v.z * time) > 1.2) return false
     return !firstHit(shot.position, { x, y, z }, combat.opponent.solids)
   })
 }
 
-export function defend(combat: Combat, { forward, side, distance }: Sight) {
-  const { opponent, forceWaves, bot } = combat
+export function defend(combat: Combat) {
+  const { opponent, player, forceWaves, bot } = combat
+  if (player.shatter && bot.burstSeen >= ticks(reaction)) {
+    const wall = player.shatter.point
+    const travel = difference(player.position, wall)
+    const gap = difference(opponent.position, wall)
+    if (Math.hypot(travel.x, travel.y, travel.z) < settings.burst * 0.1 &&
+        Math.hypot(gap.x, gap.y, gap.z) <= shatter.radius) return true
+  }
   const incoming = incomingRush(combat)
-  if (!opponent.rollCooldown && incoming && incoming.time > 0 && incoming.time <= reaction &&
-      bot.burstSeen * step + incoming.time >= 2 * reaction) {
-    return { roll: scaled(along(side, forward, -0.6), 1 / Math.hypot(1, 0.6)) }
-  }
-  const blocking = opponent.shockwave && opponent.shockwave.age < slam.blockTicks
-  if (!blocking && threatenedByBolt(combat)) {
-    if (opponent.role === 'Battlemage' && !opponent.slamCooldown && (opponent.rollCooldown || distance <= slam.radius)) {
-      return { slam: true }
-    }
-    if (!opponent.rollCooldown) return { roll: side }
-  }
-  if (opponent.rollCooldown) return
-  for (const wave of forceWaves) {
-    if (wave.hostile || wave.distance < forceWave.speed * reaction) continue
+  if (!player.shatter && incoming && incoming.time > 0 && incoming.time <= 0.085 && bot.burstSeen * step >= 0.5) return true
+  if (opponent.shockwave && opponent.shockwave.age < slam.blockTicks) return false
+  if (threatenedByBolt(combat)) return true
+  return forceWaves.some(wave => {
+    if (wave.hostile || wave.distance < forceWave.speed * reaction) return false
     const depth = waveTargetDepth(wave, opponent)
-    if (depth !== undefined && depth > wave.distance && depth - wave.distance <= forceWave.speed * 0.18) {
-      return { roll: side }
-    }
-  }
+    return depth !== undefined && depth > wave.distance && depth - wave.distance <= forceWave.speed * 0.13
+  })
 }
 
 export function reposition({ opponent, bot, arena }: Combat, flank: boolean) {

@@ -19,6 +19,7 @@ function createFighter<R extends Wizard | 'Dummy'>(arena: Arena, start: Vector, 
   return {
     ...createPlayer(start, arena, role === 'Dummy'),
     role, hostile, health: maxHealth, hitFlash: 0,
+    reversal: 0, exposed: 0, reversed: false,
     cooldown: 0, primaryAge: Infinity, buffered: 0,
     slamCooldown: 0, pendingSlam: false,
     shockwave: undefined as { point: Vector; age: number; hit: boolean } | undefined,
@@ -43,7 +44,7 @@ export function createCombat(mode: Mode = 'Attacking', arena = courtyard, mage: 
     recentHits: [] as { spell: string; damage: number; age: number }[],
     impact: { x: 0, y: 0, z: 0 },
     impactTime: 0,
-    clash: undefined as { point: Vector; kind: 'Blocked' | 'Rival blocked' | 'Clash'; age: number } | undefined,
+    clash: undefined as { point: Vector; kind: 'Blocked' | 'Rival blocked' | 'Clash' | 'Reversed' | 'Rival reversed'; age: number } | undefined,
     interrupted: false,
   }
 }
@@ -58,14 +59,27 @@ export function refillPracticeSpells({ player, arena }: Combat) {
   player.recharge = 0
 }
 
+export function reverse(actor: Fighter) {
+  if (actor.reversal || actor.exposed || actor.pendingSlam || actor.buffered) return false
+  actor.reversal = Math.round(0.15 / step)
+  return true
+}
+
+function catchSpell(actor: Fighter) {
+  if (!actor.reversal) return false
+  actor.reversal = 0
+  actor.reversed = true
+  return true
+}
+
 export function queuePrimary(actor: Fighter) {
-  if (actor.buffered || actor.cooldown > bufferTicks) return false
+  if (actor.exposed || actor.reversal || actor.buffered || actor.cooldown > bufferTicks) return false
   actor.buffered = bufferTicks
   return true
 }
 
 export function queueSlam(actor: Fighter) {
-  if (actor.role !== 'Battlemage' || actor.pendingSlam || actor.slamCooldown > bufferTicks) return false
+  if (actor.exposed || actor.reversal || actor.role !== 'Battlemage' || actor.pendingSlam || actor.slamCooldown > bufferTicks) return false
   actor.pendingSlam = true
   return true
 }
@@ -132,6 +146,10 @@ function updateSlam(combat: Combat, caster: Fighter, target: Fighter, yaw: numbe
   if (wave.age > 0 && !target.shatter) return
   if (!withinWave(wave.point, target, slam.radius)) return
   wave.hit = true
+  if (catchSpell(target)) {
+    pushAway(caster, target.position, yaw + Math.PI, slam.push)
+    return
+  }
   const windup = target.hostile && (combat.bot.cue || combat.bot.slamOnArrival)
   if (target.shatter || windup) {
     combat.interrupted = true
@@ -152,6 +170,10 @@ function resolveShatter(combat: Combat, caster: Fighter, target: Fighter) {
   const origin = chest(wall.point)
   const delta = difference(origin, chest(target.position))
   if (Math.hypot(delta.x, delta.y, delta.z) > shatter.radius || firstHit(origin, delta, caster.solids)) return
+  if (catchSpell(target)) {
+    pushAway(caster, target.position, wall.yaw + Math.PI, shatter.push)
+    return
+  }
   damage(combat, target, shatter.damage, kits.Architect.mobility)
   pushAway(target, wall.point, wall.yaw, shatter.push)
 }
@@ -159,6 +181,14 @@ function resolveShatter(combat: Combat, caster: Fighter, target: Fighter) {
 function impact(combat: Combat, point: Vector) {
   combat.impact = point
   combat.impactTime = impactDuration
+}
+
+function returnAim(defender: Fighter, attacker: Fighter): Aim {
+  const eye = chest(defender.position)
+  const delta = difference(eye, chest(attacker.position))
+  const length = Math.hypot(delta.x, delta.y, delta.z)
+  const direction = length ? scaled(delta, 1 / length) : { x: 0, y: 0, z: -1 }
+  return { eye, direction, yaw: Math.atan2(-direction.x, -direction.z) }
 }
 
 function advanceForceWaves(combat: Combat) {
@@ -177,6 +207,10 @@ function advanceForceWaves(combat: Combat) {
     }
     const depth = waveTargetDepth(wave, target)
     if (depth !== undefined && Math.abs(wave.distance - depth) <= 0.5) {
+      if (catchSpell(target)) {
+        Object.assign(wave, launchForceWave(target, returnAim(target, caster), caster, target.hostile))
+        return true
+      }
       damage(combat, target, forceWave.damage, kits.Battlemage.primary)
       pushInDirection(target, wave.heading.x, wave.heading.z, forceWave.push)
       impact(combat, chest(target.position))
@@ -188,7 +222,20 @@ function advanceForceWaves(combat: Combat) {
   })
 }
 
-function fireRefraction(combat: Combat, caster: Fighter, target: Fighter, { eye, direction, yaw }: Aim) {
+function returnBolt(combat: Combat, defender: Fighter, point: Vector, speed: number, kind: Projectile['kind'], aim?: Aim) {
+  const attacker = defender.hostile ? combat.player : combat.opponent
+  const ray = defender.hostile || !aim ? returnAim(defender, attacker) : aim
+  const travel = scaled(ray.direction, aimDistance)
+  const hit = firstHit(ray.eye, travel, [...defender.solids, opponentBounds(attacker.position)])
+  const delta = difference(point, along(ray.eye, travel, hit?.time ?? 1))
+  const length = Math.hypot(delta.x, delta.y, delta.z)
+  combat.bolts.push({
+    kind, position: point, hostile: defender.hostile, age: 0,
+    velocity: scaled(length ? delta : ray.direction, speed / (length || 1)),
+  })
+}
+
+function fireRefraction(combat: Combat, caster: Fighter, target: Fighter, { eye, direction, yaw }: Aim, defenderAim?: Aim) {
   const body = opponentBounds(target.position)
   const surfaces = [...caster.solids, body]
   const ray = scaled(direction, aimDistance)
@@ -208,7 +255,10 @@ function fireRefraction(combat: Combat, caster: Fighter, target: Fighter, { eye,
     const surface = (blocked ?? aimHit)?.box
     const wall = combat.walls.find(wall => wall === surface && wall.hostile === caster.hostile)
     if (wall) combat.bolts.push(...refract(wall, scaled(direction, refraction.speed), origin))
-    if (surface === body && !target.invulnerable) damage(combat, target, refraction.damage, kits.Architect.primary)
+    if (surface === body && !target.invulnerable) {
+      if (catchSpell(target)) returnBolt(combat, target, origin, refraction.speed, 'refraction', defenderAim)
+      else damage(combat, target, refraction.damage, kits.Architect.primary)
+    }
     impact(combat, origin)
     return
   }
@@ -218,14 +268,14 @@ function fireRefraction(combat: Combat, caster: Fighter, target: Fighter, { eye,
   })
 }
 
-function castPrimary(combat: Combat, caster: Fighter, target: Fighter, aim?: Aim) {
+function castPrimary(combat: Combat, caster: Fighter, target: Fighter, aim?: Aim, defenderAim?: Aim) {
   if (!caster.buffered || caster.role === 'Dummy') return
   caster.buffered--
   if (caster.cooldown || !aim) return
   caster.buffered = 0
   caster.primaryAge = 0
   caster.cooldown = Math.round(kits[caster.role].attack.cooldown / step)
-  if (caster.role === 'Architect') fireRefraction(combat, caster, target, aim)
+  if (caster.role === 'Architect') fireRefraction(combat, caster, target, aim, defenderAim)
   else combat.forceWaves.push(launchForceWave(caster, aim, target, caster.hostile))
 }
 
@@ -234,7 +284,7 @@ function slamGuard({ shockwave }: Fighter) {
   return { center: { ...shockwave.point, y: shockwave.point.y + 0.9 }, radius: slam.radius }
 }
 
-function advanceBolts(combat: Combat) {
+function advanceBolts(combat: Combat, aim?: Aim) {
   if (!combat.bolts.length) return
   const { player, opponent } = combat
   const { x, y, z } = player.position
@@ -256,6 +306,11 @@ function advanceBolts(combat: Combat) {
     if (contact.surface === (shot.hostile ? wizard : rival)) {
       if (target.invulnerable || shot.pair?.hit) continue
       if (shot.pair) shot.pair.hit = true
+      if (catchSpell(target)) {
+        const { x, y, z } = shot.velocity
+        returnBolt(combat, target, point, Math.hypot(x, y, z), shot.kind, aim)
+        continue
+      }
       if (shot.kind === 'dummy') damage(combat, target, 15, 'Bolt')
       else damage(combat, target, refraction.damage, kits.Architect.primary)
     }
@@ -274,6 +329,7 @@ function tick(actor: Fighter) {
 export function updateCombat(combat: Combat, aim?: Aim) {
   if (combat.result) return
   const { player, opponent } = combat
+  player.reversed = opponent.reversed = false
   tick(player)
   tick(opponent)
   if (opponent.role === 'Dummy' && !opponent.health && !opponent.hitFlash) opponent.health = maxHealth
@@ -286,6 +342,7 @@ export function updateCombat(combat: Combat, aim?: Aim) {
   const action = updateOpponent(combat)
   followApproach(player, opponent)
   followApproach(opponent, player)
+  if (action?.reverse) reverse(opponent)
   if (action?.primary) queuePrimary(opponent)
   if (action?.slam) queueSlam(opponent)
   updateSlam(combat, player, opponent, aim?.yaw ?? 0)
@@ -293,10 +350,17 @@ export function updateCombat(combat: Combat, aim?: Aim) {
   updateWalls(combat)
   resolveShatter(combat, player, opponent)
   resolveShatter(combat, opponent, player)
-  advanceBolts(combat)
+  advanceBolts(combat, aim)
   if (combat.forceWaves.length) advanceForceWaves(combat)
   castPrimary(combat, player, opponent, aim)
-  castPrimary(combat, opponent, player, action?.primary)
+  castPrimary(combat, opponent, player, action?.primary, aim)
+  for (const actor of [player, opponent]) {
+    if (actor.reversed) {
+      combat.clash = { point: chest(actor.position), kind: actor.hostile ? 'Rival reversed' : 'Reversed', age: 0 }
+    }
+    if (actor.exposed) actor.exposed--
+    if (actor.reversal && --actor.reversal === 0) actor.exposed = Math.round(0.5 / step)
+  }
   if (combat.arena === duel && !opponent.health) combat.result = player.health ? 'Victory' : 'Draw'
   else if (!player.health) combat.result = 'Defeated'
 }

@@ -88,7 +88,7 @@ function syncBarriers({ player, opponent, walls, arena }: Combat) {
 }
 
 export function castManifest(combat: Combat, player: Fighter, aim: WallAim) {
-  if (player.role !== 'Architect' || !player.charges) return false
+  if (player.role !== 'Architect' || !player.charges || player.exposed || player.reversal) return false
   const { wall, valid } = planManifest(combat, player, aim)
   if (!valid) return false
   const owned = combat.walls.filter(active => active.hostile === player.hostile)

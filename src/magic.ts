@@ -265,7 +265,24 @@ function forceWaveMagic(scene: THREE.Scene) {
   }
 }
 
+function reversalMagic(scene: THREE.Scene) {
+  const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(1.24, 1),
+    new THREE.MeshBasicMaterial({ color: aqua, wireframe: true, transparent: true, depthWrite: false }))
+  scene.add(orb)
+  return (actor: Fighter) => {
+    orb.visible = !!actor.reversal || !!actor.exposed
+    if (!orb.visible) return
+    orb.position.copy(actor.position).y += 1
+    orb.rotation.y = actor.reversal * 0.08
+    orb.material.color.setHex(actor.reversal ? aqua : 0xff694c)
+    orb.material.opacity = actor.reversal ? 0.48 : 0.16
+    orb.scale.setScalar(actor.reversal ? 1 : 0.76)
+  }
+}
+
 export function spellEffects(scene: THREE.Scene, camera: THREE.Camera) {
+  const ownGuard = reversalMagic(scene)
+  const rivalGuard = reversalMagic(scene)
   const drawCounter = slamMagic(scene, true)
   const waves: ReturnType<typeof forceWaveMagic>[] = []
   const drawSlam = slamMagic(scene)
@@ -277,6 +294,8 @@ export function spellEffects(scene: THREE.Scene, camera: THREE.Camera) {
   const glow = light(burst, halo, aqua, 2.4)
   const sparks = motes(burst, 24)
   return (combat: Combat) => {
+    ownGuard(combat.player)
+    rivalGuard(combat.opponent)
     drawSlam(combat.player.shockwave)
     drawCounter(combat.opponent.shockwave)
     drawClash(combat.clash)

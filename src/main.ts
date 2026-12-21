@@ -1,15 +1,15 @@
 import GUI from 'lil-gui'
 import { arenas, courtyard, courtStarts, duel, type Arena, type Vector } from './arena'
-import { beginMove, rechargeTicks, rollTicks, settings, simulate, step, type Mobility, type Player } from './movement'
+import { beginMove, rechargeTicks, settings, simulate, step, type Mobility, type Player } from './movement'
 import { castManifest, manifest, shatterTarget } from './architect'
 import { findFocus, propulsion, propulsionTarget, type Focus } from './propulsion'
-import { canCounterShatter, createCombat, damageFlashDuration, maxHealth, queuePrimary, queueSlam, refillPracticeSpells, updateCombat, type Mode } from './combat'
+import { canCounterShatter, createCombat, damageFlashDuration, maxHealth, queuePrimary, queueSlam, reverse, refillPracticeSpells, updateCombat, type Mode } from './combat'
 import { createView } from './scene'
 import { setupRoster } from './selection'
 import { launchForceWave, slam, waveTargetDepth, type Aim } from './spells'
 import {
   burstSound, clashSound, duelCueSound, enableSound, forceWaveSound, hurtSound, impactSound, manifestSound,
-  queueSound, refractionSound, rollSound, shatterSound, slamSound, sound, splitSound, unavailableSound, warningSound,
+  queueSound, refractionSound, shatterSound, slamSound, sound, splitSound, unavailableSound, warningSound,
 } from './sound'
 import './style.css'
 
@@ -34,7 +34,7 @@ const signatureStatus = document.querySelector<HTMLElement>('#signature b')!
 const hits = document.querySelector<HTMLElement>('#hits')!
 const health = document.querySelector<HTMLElement>('#health b')!
 const life = document.querySelector<HTMLElement>('#health i')!
-const rollStatus = document.querySelector<HTMLElement>('#roll b')!
+const reversalStatus = document.querySelector<HTMLElement>('#reversal b')!
 const pips = charge.querySelectorAll('span')
 const warning = document.querySelector<HTMLElement>('#warning')!
 const defeat = document.querySelector<HTMLElement>('#defeat')!
@@ -57,7 +57,6 @@ let yaw = arena.start.yaw
 let pitch = arena.start.pitch
 let launch: Mobility | undefined
 let focus: Focus | undefined
-let roll: Vector | undefined
 const keys = new Set<string>()
 let playing = false
 let clickAim: ReturnType<typeof view.aim> | undefined
@@ -69,7 +68,6 @@ function clearInput() {
   feedback.textContent = ''
   launch = undefined
   focus = undefined
-  roll = undefined
   clickAim = undefined
 }
 
@@ -208,9 +206,10 @@ window.addEventListener('keydown', event => {
   }
   if (combat.result) return
   keys.add(event.code)
-  if (event.code === 'ShiftLeft' || event.code === 'ShiftRight' ||
-      (event.shiftKey && ['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(event.code))) {
-    roll = walkDirection()
+  if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+    const accepted = reverse(player)
+    acknowledge(reversalStatus, accepted)
+    if (accepted) queueSound()
   }
   if (event.code === 'Space') {
     event.preventDefault()
@@ -336,14 +335,17 @@ function updateHud(aim: ReturnType<typeof view.render>) {
   else if (aim.inReach) cue = 'RMB · Slam now'
   else if (player.path.length && !player.slamCooldown && !aim.slamAtFeet) cue = 'RMB · Dive'
   else if (target) cue = 'Space · ' + routeLabel(target)
-  spellCue.classList.toggle('ready', counter || (aim.inReach && !player.diving))
+  if (player.reversal) cue = 'Reversal'
+  if (player.exposed) cue = 'Exposed'
+  spellCue.classList.toggle('ready', !!player.reversal || (!player.exposed && (counter || (aim.inReach && !player.diving))))
   spellCue.hidden = !playing || !!combat.result || !cue
   if (spellCue.textContent !== cue) spellCue.textContent = cue
 
   crosshair.classList.toggle('hit', combat.opponent.hitFlash > 0)
-  const primary = player.buffered ? 'Queued' : player.cooldown ? cooldownLabel(player.cooldown) : 'Ready'
+  const locked = player.exposed ? 'Exposed' : player.reversal ? 'Reversing' : ''
+  const primary = locked || (player.buffered ? 'Queued' : player.cooldown ? cooldownLabel(player.cooldown) : 'Ready')
   if (primaryStatus.textContent !== primary) primaryStatus.textContent = primary
-  const signature = signatureLabel(aim.slamAtFeet)
+  const signature = locked || signatureLabel(aim.slamAtFeet)
   if (signatureStatus.textContent !== signature) signatureStatus.textContent = signature
   const count = combat.hits + (combat.hits === 1 ? ' hit' : ' hits')
   if (hits.textContent !== count) hits.textContent = count
@@ -360,10 +362,8 @@ function updateHud(aim: ReturnType<typeof view.render>) {
   else if (player.diving) label = 'Diving'
   if (status.textContent !== label) status.textContent = label
   showCharges(player, pips)
-  let rollLabel = player.grounded ? 'Ready' : 'Ground only'
-  if (player.invulnerable) rollLabel = 'Evading'
-  else if (player.rollCooldown) rollLabel = cooldownLabel(player.rollCooldown)
-  if (rollStatus.textContent !== rollLabel) rollStatus.textContent = rollLabel
+  const guard = player.reversal ? 'Reversing' : player.exposed ? 'Exposed ' + cooldownLabel(player.exposed) : 'Ready'
+  if (reversalStatus.textContent !== guard) reversalStatus.textContent = guard
   if (modeLabel.textContent !== combat.mode) modeLabel.textContent = combat.mode
   const hp = player.health + ' HP'
   if (health.textContent !== hp) health.textContent = hp
@@ -383,10 +383,8 @@ function frame(now: number) {
   const walk = walkDirection()
   while (playing && accumulator >= step && !combat.result) {
     Object.assign(previous, player.position)
-    simulate(player, walk, launch, roll)
-    if (roll) acknowledge(rollStatus, player.rollRemaining === rollTicks)
-    if (player.rollRemaining === rollTicks) rollSound()
-    const needsAim = (player.buffered && player.cooldown <= 1) || (player.pendingSlam && player.grounded)
+    simulate(player, walk, launch)
+    const needsAim = player.reversal || (player.buffered && player.cooldown <= 1) || (player.pendingSlam && player.grounded)
     const aim = needsAim ? clickAim ?? view.aim(player.position, yaw, pitch, combat.walls) : undefined
     const lastImpact = combat.impact
     const hitsBefore = combat.hits
@@ -420,11 +418,9 @@ function frame(now: number) {
       else burstSound()
     }
     if (!rivalShatter && opponent.shatter) burstSound()
-    if (opponent.rollRemaining === rollTicks) rollSound()
     if (player.health < healthBefore) hurtSound()
     else if (combat.hits > hitsBefore || combat.impact !== lastImpact) impactSound(combat.hits > hitsBefore)
     launch = undefined
-    roll = undefined
     clickAim = undefined
     accumulator -= step
   }

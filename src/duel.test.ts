@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { castManifest, planManifest, shatterTarget } from './architect'
 import { duel, perch } from './arena'
-import { canCounterShatter, createCombat, queuePrimary, queueSlam, refillPracticeSpells, updateCombat } from './combat'
+import { canCounterShatter, createCombat, queuePrimary, queueSlam, refillPracticeSpells, reverse, updateCombat } from './combat'
 import { settings, simulate, step } from './movement'
 import { divePoint, findFocus, propulsionTarget } from './propulsion'
 import { chest, kits, launchForceWave, refraction, slam, waveTargetDepth, type Wizard } from './spells'
@@ -36,7 +36,7 @@ it.each(matchups)('plays %s against the complete %s kit with cooldowns enforced'
   expect(combat.result).toBe('Defeated')
 })
 
-it('lets a short rush connect and spends a ready roll against a longer approach', () => {
+it('lets a short rush connect and reverses an immediate Slam after a longer approach', () => {
   for (const rival of ['Architect', 'Battlemage'] as const) {
     for (const distance of [10, 24]) {
       const combat = createCombat('Attacking', duel, 'Battlemage', rival)
@@ -52,7 +52,7 @@ it('lets a short rush connect and spends a ready roll against a longer approach'
       }
       expect(player.grounded).toBe(true)
       expect(player.charges).toBe(1)
-      expect(opponent.rollCooldown > 0).toBe(distance === 24)
+      expect(opponent.reversal > 0).toBe(distance === 24)
       queueSlam(player)
       updateCombat(combat)
       expect(opponent.health).toBe(distance === 10 ? 100 - slam.damage : 100)
@@ -60,21 +60,23 @@ it('lets a short rush connect and spends a ready roll against a longer approach'
   }
 })
 
-it('commits to a warned rush and spends Slam on landing even if the player rolls clear', () => {
+it('commits to a warned rush and spends Slam on landing even if the player reverses it', () => {
   const combat = createCombat('Attacking', duel, 'Battlemage', 'Battlemage')
   const { player, opponent, bot } = combat
   let warned = false
   for (let i = 0; i < 4 / step && !opponent.shockwave; i++) {
     if (bot.slamOnArrival && bot.cue?.spell === 'Propulsion') warned = true
     const close = Math.hypot(player.position.x - opponent.position.x, player.position.z - opponent.position.z) < 5
-    simulate(player, idle, undefined, opponent.approach && close ? { ...idle, x: 1 } : undefined)
+    if (opponent.approach && close && !player.reversal) reverse(player)
+    simulate(player, idle)
     updateCombat(combat)
   }
   expect(warned).toBe(true)
   expect(opponent.grounded).toBe(true)
   expect(opponent.charges).toBe(1)
   expect(opponent.slamCooldown).toBe(slam.cooldown)
-  expect(player.rollCooldown).toBeGreaterThan(0)
+  expect(player.reversed).toBe(true)
+  expect(opponent.pushRemaining).toBeGreaterThan(0)
   expect(player.health).toBe(100)
 })
 
@@ -187,4 +189,82 @@ it('freezes the round on victory and resets cleanly', () => {
   updateCombat(combat)
   expect(combat).toEqual(last)
   expect(createCombat('Attacking', duel).result).toBe('')
+})
+
+it('passes the same projectile back and forth and follows a changed aim on the next catch', () => {
+  const combat = createCombat('Passive')
+  const { player, opponent } = combat
+  player.position.z = 5
+  combat.bolts.push({
+    position: chest(opponent.position), velocity: { ...idle, z: 18 },
+    age: 0, hostile: true, kind: 'refraction',
+  })
+  for (const [i, actor] of [player, opponent, player].entries()) {
+    const direction = i === 2 ? { ...idle, x: 1 } : { ...idle, z: -1 }
+    for (let t = 0; t < 40; t++) {
+      if (!actor.reversal && Math.abs(actor.position.z - combat.bolts[0].position.z) < 1.5) {
+        expect(reverse(actor)).toBe(true)
+      }
+      updateCombat(combat, { eye: chest(player.position), direction, yaw: 0 })
+      if (actor.reversed) break
+    }
+    expect(actor.reversed).toBe(true)
+    expect(actor.health).toBe(100)
+    expect(actor.exposed + actor.reversal).toBe(0)
+    expect(combat.bolts).toHaveLength(1)
+    expect(combat.bolts[0].hostile).toBe(actor.hostile)
+  }
+  const { x, y, z } = combat.bolts[0].velocity
+  expect(x).toBeGreaterThan(17.9)
+  expect(Math.hypot(x, y, z)).toBeCloseTo(refraction.speed)
+})
+
+it('returns Force Wave toward its caster without spending a primary cast', () => {
+  const combat = createCombat('Passive', undefined, 'Battlemage')
+  const { player, opponent } = combat
+  player.position.z = 5
+  const aim = { eye: chest(opponent.position), direction: { ...idle, z: 1 }, yaw: Math.PI }
+  const wave = launchForceWave(opponent, aim, player, true)
+  wave.distance = 4.5
+  combat.forceWaves.push(wave)
+  reverse(player)
+  updateCombat(combat)
+  expect(wave.hostile).toBe(false)
+  expect(wave.direction.z).toBeCloseTo(-1)
+  expect(player.cooldown).toBe(0)
+  expect(player.health).toBe(100)
+  expect(reverse(player)).toBe(true)
+  for (let i = 0; i < 75; i++) updateCombat(combat)
+  expect(opponent.health).toBe(88)
+})
+
+it('spends the Shatter wall and repels only the Architect on an impact reversal', () => {
+  const combat = createCombat('Attacking', duel, 'Battlemage', 'Architect', idle)
+  const { player, opponent, bot } = combat
+  castManifest(combat, opponent, { yaw: Math.PI, distance: 10 })
+  bot.cue = { spell: 'Shatter', point: combat.walls[0].point, remaining: 1, duration: 1 }
+  for (let i = 0; i < 49; i++) updateCombat(combat)
+  reverse(player)
+  updateCombat(combat)
+  expect(player.reversed).toBe(true)
+  expect(player.health + opponent.health).toBe(200)
+  expect(player.pushRemaining).toBe(0)
+  expect(opponent.velocity.z).toBeLessThan(0)
+  expect(combat.walls).toHaveLength(0)
+})
+
+it('allows movement throughout a missed guard and reopens casting after 500 ms', () => {
+  const combat = createCombat('Passive', undefined, 'Battlemage')
+  const { player } = combat
+  reverse(player)
+  for (let i = 0; i < 78; i++) {
+    expect(reverse(player)).toBe(false)
+    expect(queuePrimary(player)).toBe(false)
+    expect(queueSlam(player)).toBe(false)
+    simulate(player, { ...idle, x: 1 })
+    updateCombat(combat)
+    if (i === 17) expect(player.exposed).toBe(60)
+  }
+  expect(player.position.x).toBeGreaterThan(4)
+  expect(queuePrimary(player)).toBe(true)
 })
