@@ -2,16 +2,16 @@ import { Euler, Vector3 } from 'three'
 import { expect, it } from 'vitest'
 import { courtyard, courtStarts } from './arena'
 import { createCombat, queuePrimary, queueSlam, refillPracticeSpells, updateCombat } from './combat'
-import { createPlayer, simulate, step } from './movement'
+import { rechargeTicks, simulate, step } from './movement'
+import { slam } from './spells'
 import { findFocus, propulsionTarget } from './propulsion'
 
 const idle = { x: 0, y: 0, z: 0 }
 
 function court(index = 0) {
   const start = courtStarts[index]
-  const player = createPlayer(start, courtyard)
-  const combat = createCombat('Passive', courtyard)
-  const enemy = combat.opponent
+  const combat = createCombat('Passive', courtyard, 'Battlemage', 'Architect', start)
+  const { player, opponent: enemy } = combat
   const rotation = new Euler(start.pitch, start.yaw, 0, 'YXZ')
   const eye = new Vector3(1.12, 0.58, 4.1).applyEuler(rotation).add(player.position)
   eye.y += 1.45
@@ -23,7 +23,7 @@ function court(index = 0) {
   function advance(ticks: number) {
     for (let i = 0; i < ticks; i++) {
       simulate(player, idle)
-      updateCombat(combat, player, aim)
+      updateCombat(combat, aim)
     }
   }
   return { player, enemy, aim, combat, burst, advance }
@@ -38,7 +38,7 @@ it('takes the nearest right ledge while aiming at the dummy and keeps the charge
   burst(1, 1)
   advance(90)
   expect(player.position).toEqual({ x: 21, y: 5, z: -2 })
-  advance(player.rechargeTicks)
+  advance(rechargeTicks)
   const charges = player.charges
   burst(0, 1)
   expect(player.charges).toBe(charges)
@@ -66,17 +66,17 @@ it('commits to an early dive on approach and pays both cooldowns on a miss', () 
   burst()
   advance(30)
   expect(player.position.y).toBeGreaterThan(2)
-  queueSlam(combat)
+  queueSlam(player)
   advance(1)
   const { z } = player.position
   advance(10)
-  expect(combat.shockwave?.point).toEqual({ x: 0, y: 0, z })
+  expect(player.shockwave?.point).toEqual({ x: 0, y: 0, z })
   expect(combat.hits).toBe(0)
-  expect(queueSlam(combat)).toBe(false)
+  expect(queueSlam(player)).toBe(false)
   expect(player.charges).toBe(1)
   advance(5 / step - player.recharge)
   expect(player.charges).toBe(2)
-  expect(combat.slamCooldown).toBeGreaterThan(0)
+  expect(player.slamCooldown).toBeGreaterThan(0)
 })
 
 it('crosses between balconies, dives onto the dummy and keeps an escape charge', () => {
@@ -86,7 +86,7 @@ it('crosses between balconies, dives onto the dummy and keeps an escape charge',
   burst()
   advance(98)
   expect(player.position.y).toBe(8)
-  queueSlam(combat)
+  queueSlam(player)
   advance(1)
   const { z } = player.position
   expect(player.diving).toBe(true)
@@ -94,25 +94,25 @@ it('crosses between balconies, dives onto the dummy and keeps an escape charge',
   expect(player.position).toEqual({ x: 0, y: 0, z })
   expect(player.charges).toBe(1)
   expect(combat.opponent.health).toBe(68)
-  expect(combat.slamCooldown * step).toBe(6)
-  refillPracticeSpells(combat, player)
+  expect(player.slamCooldown * step).toBe(6)
+  refillPracticeSpells(combat)
   expect(player.charges).toBe(2)
-  expect(queueSlam(combat)).toBe(true)
+  expect(queueSlam(player)).toBe(true)
   expect(combat.opponent.health).toBe(68)
 })
 
 it('overtakes Force Wave, vaults and Slams the dummy back into the approaching wave', () => {
   const { player, combat, enemy, burst, advance } = court()
-  queuePrimary(combat)
+  queuePrimary(player)
   advance(1)
-  expect(queuePrimary(combat)).toBe(false)
+  expect(queuePrimary(player)).toBe(false)
   burst()
   advance(15)
   burst()
   advance(90)
   expect(player.position.z).toBeCloseTo(-2.5)
   expect(enemy.health).toBe(100)
-  queueSlam(combat)
+  queueSlam(player)
   advance(1)
   expect(enemy.velocity.z).toBeGreaterThan(0)
   advance(24)
@@ -120,20 +120,20 @@ it('overtakes Force Wave, vaults and Slams the dummy back into the approaching w
   expect(enemy.velocity.z).toBeLessThan(0)
   advance(90)
   expect(enemy.health).toBe(56)
-  expect(Math.hypot(enemy.position.x - player.position.x, enemy.position.z - player.position.z)).toBeLessThan(combat.slam.radius)
+  expect(Math.hypot(enemy.position.x - player.position.x, enemy.position.z - player.position.z)).toBeLessThan(slam.radius)
 })
 
 it('reaches a distant dummy only while the Battlemage stays within 14 m of the wave', () => {
   const { player, enemy, combat, burst, advance } = court()
   enemy.position.z = -8
-  queuePrimary(combat)
+  queuePrimary(player)
   advance(1 + 1.75 / step)
   expect(combat.forceWaves).toHaveLength(1)
   advance(1)
   expect(combat.forceWaves).toHaveLength(0)
 
-  advance(combat.cooldown)
-  queuePrimary(combat)
+  advance(player.cooldown)
+  queuePrimary(player)
   advance(1.5 / step)
   burst()
   advance(1 / step)
@@ -145,14 +145,14 @@ it('reaches a distant dummy only while the Battlemage stays within 14 m of the w
 
 it('lets the dummy sidestep a committed wave and catch a second cast with cooldowns off', () => {
   const { player, combat, enemy, advance } = court(2)
-  queuePrimary(combat)
+  queuePrimary(player)
   advance(1)
   enemy.position.x = 4
   advance(110)
   expect(combat.hits).toBe(0)
   enemy.position.x = 0
-  refillPracticeSpells(combat, player)
-  queuePrimary(combat)
+  refillPracticeSpells(combat)
+  queuePrimary(player)
   advance(30)
   expect(combat.forceWaves).toHaveLength(2)
   expect(combat.hits).toBe(0)

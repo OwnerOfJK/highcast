@@ -24,7 +24,7 @@ export function findFocus(player: Player, { eye, direction }: Aim, opponent: Vec
     const offset = Math.acos(alignment) * 180 / Math.PI
     const score = offset - (previous === target ? 3 : 0)
     if (score > angle || score >= bestScore) return
-    const hit = firstHit(eye, delta, arena.solids)
+    const hit = firstHit(eye, delta, player.solids)
     if (hit && hit.box !== target) return
     best = target
     bestScore = score
@@ -47,7 +47,7 @@ export function findFocus(player: Player, { eye, direction }: Aim, opponent: Vec
 function clearPath(player: Player, path: Vector[]) {
   let from = player.position
   for (const point of path) {
-    const hit = firstHit(from, difference(from, point), player.arena.obstacles)
+    const hit = firstHit(from, difference(from, point), player.obstacles)
     if (hit && hit.time < 1 - 1e-8) return false
     from = point
   }
@@ -74,7 +74,7 @@ function liftApproach(player: Player, path: Vector[]) {
 function ledgeRoute(player: Player, end: Vector, side?: LedgeDirection): BurstTarget | undefined {
   const current = player.path.at(-1)
   if (current && end.x === current.x && end.y === current.y && end.z === current.z) return
-  const path = landingPath(player.position, end, Infinity, player.arena.obstacles)
+  const path = landingPath(player.position, end, player.obstacles)
   if (path) return { kind: 'platform', path, side }
 }
 
@@ -111,17 +111,20 @@ export function propulsionTarget(player: Player, focus: Focus | undefined, oppon
   if (!player.charges || player.diving) return
   if (input.side) return nearestLedge(player, input.yaw, input.side > 0 ? 'right' : 'left')
   if (input.forward < 0) return nearestLedge(player, input.yaw, 'back')
-  if (focus && focus !== 'opponent') return ledgeRoute(player, perch(focus))
-  if (player.approach) return vault(player)
+  if (focus && focus !== 'opponent') {
+    if (player.arena.platforms.includes(focus)) return ledgeRoute(player, perch(focus))
+    return
+  }
+  if (player.approach) return clearPath(player, player.path) ? vault(player) : undefined
   if (!focus) return
-  const path = approachOpponent(player.position, opponent, player.arena)
+  const path = approachOpponent(player, opponent)
   if (path) return { kind: 'opponent', opponent, path: liftApproach(player, path) }
 }
 
 export function divePoint(player: Player) {
   const { position, arena } = player
-  const floor = firstHit(position, { x: 0, y: -arena.height, z: 0 }, arena.obstacles)
-  if (floor) return { ...position, y: floor.surface }
+  const floor = firstHit(position, { x: 0, y: -arena.height, z: 0 }, player.obstacles)
+  if (floor && floor.box.yaw === undefined) return { ...position, y: floor.surface }
 }
 
 export function dive(player: Player) {

@@ -1,68 +1,77 @@
 import { expect, it } from 'vitest'
-import { starts } from './arena'
-import { createCombat, dummy, queuePrimary, updateCombat, type Mode } from './combat'
-import { createPlayer, rechargeTicks, simulate, targetBurst } from './movement'
+import { courtyard } from './arena'
+import { createCombat, queueSlam, updateCombat, type Mode } from './combat'
+import { rechargeTicks, simulate, type Mobility } from './movement'
+import { propulsionTarget } from './propulsion'
 
 const idle = { x: 0, y: 0, z: 0 }
 
-function practice(mode: Mode = 'Attacking') {
-  const combat = createCombat(mode, undefined, 'Stormcaller')
-  const player = createPlayer(starts[0])
+function practice(mode: Mode) {
+  const combat = createCombat(mode, courtyard, 'Battlemage')
+  const { player, opponent } = combat
   function advance(ticks: number) {
     for (let i = 0; i < ticks; i++) {
       simulate(player, idle)
-      updateCombat(combat, player)
+      updateCombat(combat)
     }
   }
-  return { player, combat, advance }
+  return { player, opponent, combat, advance }
 }
 
-it('lets the player chase and hit the dummy on its new platform', () => {
-  const { player, combat, advance } = practice('Mobile')
+it('lets the Battlemage pursue the mobile dummy onto a ledge', () => {
+  const { player, opponent, advance } = practice('Mobile')
   advance(630)
-  const opponent = combat.opponent.position
-  const eye = { x: 1, y: 1, z: 19 }
-  const direction = { x: 0, y: 4 / Math.hypot(4, 17), z: -17 / Math.hypot(4, 17) }
-  const target = targetBurst(player.position, eye, direction, opponent)
+  const target = propulsionTarget(player, 'opponent', opponent.position, { forward: 1, side: 0, yaw: 0 })
   expect(target?.kind).toBe('opponent')
-  queuePrimary(combat)
-  simulate(player, idle, target?.path)
-  expect(updateCombat(combat, player, { eye, direction, yaw: 0 })).toBe(true)
-  advance(65)
-  expect(combat.hits).toBe(1)
+  simulate(player, idle, target)
+  advance(100)
   expect(player.grounded).toBe(true)
-  expect(player.position.y).toBe(4)
-  expect(Math.hypot(player.position.x - opponent.x, player.position.z - opponent.z)).toBeCloseTo(2.5)
+  expect(player.position.y).toBe(3)
+  const gap = Math.hypot(player.position.x - opponent.position.x, player.position.z - opponent.position.z)
+  expect(gap).toBeGreaterThanOrEqual(2)
+  expect(gap).toBeLessThanOrEqual(3)
 })
 
 it('can roll through an incoming bolt at the opponent burst distance', () => {
-  const { combat, player, advance } = practice()
-  player.position = { ...dummy, z: dummy.z + 2.5 }
+  const { combat, player, advance } = practice('Attacking')
+  player.position.z = 2.5
   advance(240)
+  expect(combat.bolts).toHaveLength(1)
   simulate(player, idle, undefined, { x: 0, y: 0, z: -1 })
-  updateCombat(combat, player)
+  updateCombat(combat)
   advance(18)
-  expect(combat.playerHealth).toBe(100)
+  expect(player.health).toBe(100)
   expect(combat.bolts).toHaveLength(0)
 })
 
+it('blocks an incoming bolt on the same tick that Slam displaces the dummy', () => {
+  const { player, opponent, combat, advance } = practice('Attacking')
+  player.position.z = 2.5
+  advance(240)
+  queueSlam(player)
+  advance(1)
+  expect(combat.clash?.kind).toBe('Blocked')
+  expect(combat.bolts).toHaveLength(0)
+  expect(player.health).toBe(100)
+  expect(opponent.velocity.z).toBeLessThan(0)
+})
+
 it('redirects immediately and recharges sequentially without restarting the first timer', () => {
-  const player = createPlayer(starts[0])
-  const first = { x: 9, y: 0, z: 15 }
-  const second = { x: -3, y: 0, z: 15 }
-  simulate(player, idle, [first])
-  for (let i = 1; i < 10; i++) simulate(player, idle)
+  const { player, advance } = practice('Passive')
+  const first: Mobility = { kind: 'platform', path: [{ x: 9, y: 0, z: 13 }] }
+  const second: Mobility = { kind: 'platform', path: [{ x: -3, y: 0, z: 13 }] }
+  simulate(player, idle, first)
+  advance(9)
   const before = player.position.x
-  simulate(player, idle, [second])
+  simulate(player, idle, second)
   expect(player.position.x).toBeLessThan(before)
+  simulate(player, idle, first)
+  expect(player.path).toEqual(second.path)
+  advance(rechargeTicks - 12)
   expect(player.charges).toBe(0)
-  simulate(player, idle, [first])
-  expect(player.path).toEqual([second])
-  for (let i = 12; i < rechargeTicks; i++) simulate(player, idle)
-  expect(player.charges).toBe(0)
-  expect(player.position).toEqual(second)
-  simulate(player, idle)
+  expect(player.position).toEqual(second.path[0])
+  advance(1)
   expect(player.charges).toBe(1)
-  for (let i = 0; i < rechargeTicks; i++) simulate(player, idle)
+  advance(rechargeTicks)
   expect(player.charges).toBe(2)
 })

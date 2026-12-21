@@ -9,7 +9,7 @@
 
 body { margin: 0; overflow: hidden; }
 canvas { display: block; cursor: crosshair; }
-header, aside, #shortcuts, output, #prompt, #crosshair, #spellCue, #feedback, #damage, .warning, #defeat, #vignette, #round, #hover, #bearing {
+header, aside, #shortcuts, output, #prompt, #crosshair, #spellCue, #feedback, #damage, .warning, #defeat, #vignette, #round, #bearing {
   position: fixed;
   pointer-events: none;
   text-shadow: 0 2px 6px #15112b;
@@ -80,7 +80,7 @@ aside b, #hits, .warning {
 #shortcuts { right: 3vw; font-size: 12px; }
 #shortcuts span, #primary b { color: var(--gold); }
 #vignette { inset: 0; background: radial-gradient(transparent 35%, #f02b2180); opacity: 0; }
-.warning, #defeat, #round, #hover, #bearing, #feedback { left: 50%; translate: -50% -50%; text-align: center; }
+.warning, #defeat, #round, #bearing, #feedback { left: 50%; translate: -50% -50%; text-align: center; }
 #feedback {
   top: 41%;
   opacity: 0;
@@ -104,7 +104,6 @@ aside b, #hits, .warning {
   color: #ffceac;
   padding: 6px 12px;
 }
-#runeWarning { top: calc(24% + 35px); }
 #round {
   top: 9vh;
   background: linear-gradient(90deg, transparent, #12122add 25% 75%, transparent);
@@ -114,20 +113,9 @@ aside b, #hits, .warning {
 }
 #round small { letter-spacing: 0.15em; text-transform: uppercase; }
 .warning em, #bearing { display: inline-block; font: bold 18px/1 system-ui; vertical-align: middle; }
-.warning.escape { background: #261b21ec; color: var(--gold); }
-.warning.escape i { background: var(--gold); }
 #bearing { top: 50%; transform: translateY(-30vh); color: var(--gold); background: #171931c9; padding: 5px; border-radius: 50%; }
 #bearing.ledge { color: var(--aqua); }
-#hover {
-  top: 58%;
-  background: #261946cc;
-  color: #e6d5ff;
-  padding: 5px 12px;
-  letter-spacing: 0.12em;
-  font-size: 10px;
-  text-transform: uppercase;
-}
-#hover i, .warning i {
+.warning i {
   position: absolute;
   bottom: 0;
   left: 0;
@@ -136,7 +124,6 @@ aside b, #hits, .warning {
   background: #ff7049;
   transform: scaleX(var(--progress));
 }
-#hover i { background: #c99cff; }
 #defeat {
   top: 50%;
   font: 32px Georgia, serif;
@@ -177,13 +164,10 @@ aside strong { font-weight: 500; }
 #roster { display: grid; gap: 6px; margin: 18px 0; }
 #roster > div {
   display: grid;
-  grid-template-columns: 90px repeat(3, 1fr);
+  grid-template-columns: 90px repeat(2, 1fr);
   gap: 8px;
   align-items: center;
 }
-#roster #playerPick.practice { grid-template-columns: 52px repeat(4, 1fr); }
-#playerPick.practice label { font-size: 15px; gap: 5px; }
-#playerPick.practice label::after { display: none; }
 #roster small { text-align: left; letter-spacing: 0.13em; margin: 0; color: var(--magic); }
 #rivalPick small { color: #ffab96; }
 #roster label {
@@ -223,7 +207,7 @@ aside strong { font-weight: 500; }
 #loadout span { display: block; color: #bcbfd8; margin-top: 6px; font: 12px system-ui; }
 .controls { color: #d3d5ed; font-size: 12px; }
 
-nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 18px 0 12px; }
+nav { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 18px 0 12px; }
 nav label {
   cursor: pointer;
   pointer-events: auto;
@@ -267,11 +251,9 @@ output { top: 18vh; left: 3vw; font: 13px/1.6 monospace; white-space: pre; }
 @media (max-width: 700px) {
   #shortcuts { display: none; }
   header { font-size: 18px; }
-  nav { grid-template-columns: repeat(2, 1fr); }
   nav label { gap: 4px; padding: 8px 0; }
-  #roster > div { grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
+  #roster > div { grid-template-columns: 1fr 1fr; gap: 4px; }
   #roster small { grid-column: 1 / -1; }
-  #roster #playerPick.practice { grid-template-columns: 1fr 1fr; }
   #roster label { font-size: 13px; gap: 4px; }
   #roster label::after { display: none; }
   #roster svg { width: 16px; }
@@ -280,11 +262,7 @@ output { top: 18vh; left: 3vw; font: 13px/1.6 monospace; white-space: pre; }
 }
 
 #crosshair.assisted { color: var(--aqua); }
-#crosshair.targeting { color: var(--magic); }
-#crosshair.targeting + #spellCue { color: var(--magic); }
 #crosshair.opponent { color: var(--gold); }
-#crosshair.anchor { color: #dbb2ff; }
-#crosshair.detonate { color: #ffe49f; }
 #spellCue {
   left: 50%;
   top: calc(50% + 50px);
@@ -297,10 +275,8 @@ output { top: 18vh; left: 3vw; font: 13px/1.6 monospace; white-space: pre; }
   text-transform: uppercase;
   letter-spacing: 0.1em;
 }
-#crosshair.detonate + #spellCue { color: #ffe49f; }
 #spellCue.ready { color: #271a2d; background: var(--gold); }
-#spellCue:not([hidden]) ~ #hover { top: calc(50% + 83px); }
-#crosshair.crush::before {
+#crosshair.wave::before {
   content: '';
   position: absolute;
   inset: -10px -15px;
@@ -309,17 +285,7 @@ output { top: 18vh; left: 3vw; font: 13px/1.6 monospace; white-space: pre; }
   border-radius: 50%;
   filter: drop-shadow(0 0 3px #27b4aa);
 }
-#crosshair.snapped::before {
-  content: '';
-  position: absolute;
-  top: 24px;
-  left: 0;
-  width: 14px;
-  height: 7px;
-  background: #e2baff;
-  clip-path: polygon(0 0, 50% 40%, 100% 0, 50% 100%);
-}
-#crosshair.assisted, #crosshair.opponent, #crosshair.anchor, #crosshair.detonate, #crosshair.targeting {
+#crosshair.assisted, #crosshair.opponent {
   border-color: currentColor;
   background: radial-gradient(currentColor 3px, transparent 3.5px);
   outline: 2px solid currentColor;

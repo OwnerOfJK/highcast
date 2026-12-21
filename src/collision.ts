@@ -109,6 +109,15 @@ export function move(position: Vector, velocity: Vector, seconds: number, boxes:
       seconds = remaining
       continue
     }
+    if (hit.box.yaw !== undefined && hit.axis === 'y' && velocity.y < 0) {
+      const { min, max, yaw } = hit.box
+      const local = localPoint(position, hit.box)
+      const side = local.z > (min.z + max.z) / 2 ? max.z + 1e-6 : min.z - 1e-6
+      position.x += (side - local.z) * Math.sin(yaw)
+      position.z += (side - local.z) * Math.cos(yaw)
+      seconds *= 1 - time
+      continue
+    }
     if (hit.axis === 'y' && velocity.y < 0) grounded = true
     if (hit.box.yaw && hit.axis !== 'y') {
       const angle = hit.box.yaw + (hit.axis === 'x' ? Math.PI / 2 : 0)

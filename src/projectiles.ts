@@ -6,21 +6,14 @@ export type Projectile = {
   position: Vector
   velocity: Vector
   age: number
-  kind: 'bolt' | 'refraction' | 'enemy' | 'fireball' | 'hostileFire' | 'ember' | 'hostileEmber'
-  fanHits?: Set<Vector>
+  kind: 'refraction' | 'dummy'
+  hostile: boolean
+  pair?: { hit: boolean }
 }
 type Guard = { center: Vector; radius: number }
 type Contact = { time: number; point: Vector; shot: Projectile } & (
   { kind: 'Impact'; surface: Box } | { kind: 'Clash'; other: Projectile } | { kind: 'Blocked' }
 )
-
-export function hostile(shot: Projectile) {
-  return shot.kind === 'enemy' || shot.kind === 'hostileFire' || shot.kind === 'hostileEmber'
-}
-
-function fiery(shot: Projectile) {
-  return shot.kind === 'fireball' || shot.kind === 'hostileFire'
-}
 
 function minus(a: Vector, b: Vector) {
   return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
@@ -62,31 +55,29 @@ function block(shot: Projectile, guard: Guard, solids: Box[]): Contact | undefin
 }
 
 function clash(shot: Projectile, other: Projectile, solids: Box[]): Contact | undefined {
-  const radius = (fiery(shot) ? 0.32 : 0.2) + (fiery(other) ? 0.32 : 0.2)
-  const time = contactTime(minus(shot.position, other.position), minus(shot.velocity, other.velocity), radius)
+  const time = contactTime(minus(shot.position, other.position), minus(shot.velocity, other.velocity), 0.4)
   if (time === undefined) return
   const point = at(shot, time)
   if (firstHit(point, minus(at(other, time), point), solids)) return
   return { kind: 'Clash', time, point, shot, other }
 }
 
-export function advanceProjectiles(shots: Projectile[], solids: Box[], wizard: Box, enemies: Box[], playerGuard?: Guard, rivalGuard?: Guard) {
+export function advanceProjectiles(shots: Projectile[], solids: Box[], wizard: Box, opponent: Box, playerGuard?: Guard, rivalGuard?: Guard) {
   const contacts: Contact[] = []
   for (const shot of shots) {
-    const guard = hostile(shot) ? playerGuard : rivalGuard
+    const guard = shot.hostile ? playerGuard : rivalGuard
     if (guard) {
       const hit = block(shot, guard, solids)
       if (hit) contacts.push(hit)
     }
-    const targets = hostile(shot) ? [wizard] : enemies
-    const overlap = targets.find(target => inside(shot.position, target)) ??
-      solids.find(solid => solid.yaw !== undefined && inside(shot.position, solid))
+    const target = shot.hostile ? wizard : opponent
+    const overlap = inside(shot.position, target) ? target : solids.find(solid => solid.yaw !== undefined && inside(shot.position, solid))
     if (overlap) {
       contacts.push({ kind: 'Impact', time: 0, shot, point: shot.position, surface: overlap })
       continue
     }
     const { x, y, z } = shot.velocity
-    const hit = firstHit(shot.position, { x: x * step, y: y * step, z: z * step }, [...solids, ...targets])
+    const hit = firstHit(shot.position, { x: x * step, y: y * step, z: z * step }, [...solids, target])
     if (!hit) continue
     const time = hit.time * step
     const point = at(shot, time)
@@ -94,9 +85,9 @@ export function advanceProjectiles(shots: Projectile[], solids: Box[], wizard: B
     contacts.push({ kind: 'Impact', time, shot, point, surface: hit.box })
   }
   for (const shot of shots) {
-    if (hostile(shot)) continue
+    if (shot.hostile) continue
     for (const other of shots) {
-      if (!hostile(other)) continue
+      if (!other.hostile) continue
       const hit = clash(shot, other, solids)
       if (hit) contacts.push(hit)
     }
@@ -110,13 +101,9 @@ export function advanceProjectiles(shots: Projectile[], solids: Box[], wizard: B
     if (contact.kind === 'Clash') {
       const { other } = contact
       if (removed.has(other)) continue
-      if (fiery(shot) === fiery(other)) {
-        removed.add(shot)
-        removed.add(other)
-      } else {
-        removed.add(fiery(shot) ? other : shot)
-      }
-    } else removed.add(shot)
+      removed.add(other)
+    }
+    removed.add(shot)
     resolved.push(contact)
   }
   for (let i = shots.length - 1; i >= 0; i--) {

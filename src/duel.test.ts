@@ -1,86 +1,117 @@
 import { expect, it } from 'vitest'
-import { duel, type Vector } from './arena'
-import { bolt, createCombat, maxHealth, queueSlam, rupture, updateCombat } from './combat'
-import type { Mage } from './spells'
-import { createPlayer, simulate, step, targetBurst } from './movement'
+import { castManifest, planManifest, shatterTarget } from './architect'
+import { duel, perch } from './arena'
+import { createCombat, queuePrimary, refillPracticeSpells, updateCombat } from './combat'
+import { simulate, step } from './movement'
+import { divePoint, findFocus, propulsionTarget } from './propulsion'
+import { chest, kits, launchForceWave, refraction, waveTargetDepth, type Wizard } from './spells'
 
 const idle = { x: 0, y: 0, z: 0 }
-const right = { x: 1, y: 0, z: 0 }
-const ticks = (seconds: number) => Math.round(seconds / step)
+const matchups: [Wizard, Wizard][] = [
+  ['Battlemage', 'Battlemage'], ['Battlemage', 'Architect'],
+  ['Architect', 'Battlemage'], ['Architect', 'Architect'],
+]
 
-function match(opponent: Mage = 'Battlemage') {
-  const combat = createCombat('Attacking', duel, 'Battlemage', opponent)
-  const player = createPlayer(duel.start, duel)
-  const rival = combat.opponent
-  function advance(count: number, walk = idle, roll?: Vector) {
-    for (let i = 0; i < count && !combat.result; i++) {
-      simulate(player, walk, undefined, i === 0 ? roll : undefined)
-      updateCombat(combat, player)
-    }
+it.each(matchups)('plays %s against the complete %s kit with cooldowns enforced', (mage, rival) => {
+  const start = mage === rival ? perch(duel.platforms[2]) : duel.start
+  const combat = createCombat('Attacking', duel, mage, rival, start)
+  const { player, opponent } = combat
+  const aim = { eye: chest(player.position), direction: { ...idle, z: -1 }, yaw: 0 }
+  queuePrimary(player)
+  updateCombat(combat, aim)
+  refillPracticeSpells(combat)
+  expect(player.cooldown * step).toBe(kits[mage].attack.cooldown)
+  expect(queuePrimary(player)).toBe(false)
+  const seen = new Set<string>()
+  for (let i = 0; i < 45 / step && !combat.result; i++) {
+    simulate(player, idle)
+    updateCombat(combat)
+    if (!opponent.primaryAge) seen.add(kits[rival].primary)
+    if (opponent.shockwave) seen.add('Ground Slam')
+    if (opponent.approach) seen.add('Propulsion')
+    if (combat.walls.some(wall => wall.hostile)) seen.add('Manifest')
+    if (opponent.shattered) seen.add('Shatter')
   }
-  return { combat, player, rival, advance }
-}
-
-function rush() {
-  const game = match('Stormcaller')
-  const { player, rival, combat } = game
-  const eye = { ...player.position, y: 1.45 }
-  const lock = targetBurst(player.position, eye, { ...idle, z: -1 }, rival.position, duel)!
-  expect(lock.kind).toBe('opponent')
-  simulate(player, idle, lock.path)
-  updateCombat(combat, player)
-  queueSlam(combat)
-  return game
-}
-
-it('leaves time to roll through the rival’s detonation', () => {
-  const { combat, player, advance } = rush()
-  for (let i = 0; i < ticks(2) && !combat.hazard?.triggeredBy; i++) advance(1)
-  expect(combat.hazard?.triggeredBy).toBe('rival')
-  advance(rupture.fuse / 2)
-  advance(rupture.fuse / 2, right, right)
-  expect(player.invulnerable).toBe(true)
-  expect(combat.playerHealth).toBe(maxHealth)
+  expect(seen).toEqual(new Set([kits[rival].primary, kits[rival].signature, kits[rival].mobility]))
+  expect(combat.result).toBe('Defeated')
 })
 
-it('can be defeated, freezes the round, and resets cleanly', () => {
-  const { combat, rival, advance } = match()
-  rival.health = bolt.damage
+it('keeps walls independent in a mirror match, including charge limits and Shatter', () => {
+  const combat = createCombat('Attacking', duel, 'Architect', 'Architect')
+  const { player, opponent } = combat
+  const front = { eye: chest(player.position), direction: { ...idle, z: -1 }, yaw: 0 }
+  const back = { eye: chest(opponent.position), direction: { ...idle, z: 1 }, yaw: Math.PI }
+  expect(castManifest(combat, player, front)).toBe(true)
+  expect(shatterTarget(opponent, combat.walls, back)).toBeUndefined()
+  expect(castManifest(combat, opponent, back)).toBe(false)
+  combat.bot.wait = 200
   combat.bolts.push({
-    kind: 'bolt', age: 0, position: { ...rival.position, y: rival.position.y + 1 },
-    velocity: { x: 0, y: 0, z: -bolt.speed },
+    kind: 'refraction', hostile: true, age: 0, position: { x: 0, y: 1, z: -0.15 },
+    velocity: { ...idle, z: refraction.speed },
   })
-  advance(1)
+  updateCombat(combat)
+  expect(combat.bolts).toHaveLength(0)
+  for (const actor of [player, opponent]) {
+    const right = { eye: chest(actor.position), direction: { ...idle, x: 1 }, yaw: -Math.PI / 2 }
+    expect(castManifest(combat, actor, right)).toBe(true)
+  }
+  expect(castManifest(combat, opponent, { ...back, direction: { ...idle, x: -1 }, yaw: Math.PI / 2 })).toBe(true)
+  expect(combat.walls).toHaveLength(4)
+  expect(player.charges + opponent.charges).toBe(0)
+  simulate(player, idle, shatterTarget(player, combat.walls, front))
+  for (let i = 0; i < 70; i++) {
+    simulate(player, idle)
+    updateCombat(combat)
+  }
+  expect(combat.walls.filter(wall => wall.hostile)).toHaveLength(2)
+  expect(combat.walls).toHaveLength(3)
+  player.position = { x: 0, y: 0, z: -32.6 }
+  expect(planManifest(combat, player, front).valid).toBe(true)
+  player.position.x = 4
+  expect(planManifest(combat, player, front).valid).toBe(false)
+})
+
+it('blocks a rush and a travelling wave with a new wall without offering a landing', () => {
+  const combat = createCombat('Attacking', duel, 'Battlemage', 'Architect')
+  const { player, opponent } = combat
+  combat.bot.wait = 500
+  const aim = { eye: chest(player.position), direction: { ...idle, z: -1 }, yaw: 0 }
+  const back = { eye: chest(opponent.position), direction: { ...idle, z: 1 }, yaw: Math.PI }
+  const input = { forward: 1, side: 0, yaw: 0 }
+  queuePrimary(player)
+  updateCombat(combat, aim)
+  simulate(player, idle, propulsionTarget(player, 'opponent', opponent.position, input))
+  expect(player.path.length).toBeGreaterThan(0)
+  expect(castManifest(combat, opponent, back)).toBe(true)
+  expect(findFocus(player, aim, opponent.position)).toBeUndefined()
+  expect(propulsionTarget(player, combat.walls[0], opponent.position, input)).toBeUndefined()
+  expect(waveTargetDepth(launchForceWave(player, aim, opponent), opponent)).toBeUndefined()
+  expect(propulsionTarget(player, 'opponent', opponent.position, input)).toBeUndefined()
+  for (let i = 0; i < 200; i++) {
+    simulate(player, idle)
+    updateCombat(combat)
+  }
+  expect(player.position.z).toBeGreaterThan(0)
+  expect(player.position.y).toBe(0)
+  expect(combat.forceWaves).toHaveLength(0)
+  expect(opponent.health).toBe(100)
+  player.position = { x: 0, y: 5, z: 0 }
+  expect(divePoint(player)).toBeUndefined()
+  for (let i = 0; i < 100; i++) simulate(player, idle)
+  expect(player.position.y).toBe(0)
+})
+
+it('freezes the round on victory and resets cleanly', () => {
+  const combat = createCombat('Attacking', duel)
+  combat.opponent.health = refraction.damage
+  combat.bolts.push({
+    kind: 'refraction', hostile: false, age: 0, position: chest(combat.opponent.position),
+    velocity: { x: 0, y: 0, z: -refraction.speed },
+  })
+  updateCombat(combat)
   expect(combat.result).toBe('Victory')
   const last = structuredClone(combat)
-  updateCombat(combat, createPlayer(duel.start, duel))
+  updateCombat(combat)
   expect(combat).toEqual(last)
-  expect(match().combat.result).toBe('')
-})
-
-const roster: Mage[] = ['Battlemage', 'Pyromancer', 'Stormcaller']
-
-it.each(roster)('uses the full %s kit against a stationary player', opponent => {
-  const { combat, player, rival, advance } = match(opponent)
-  expect(rival.role).toBe(opponent)
-  expect([player.charges, rival.charges]).toEqual([2, 2])
-  const actions = new Set<string>()
-  for (let i = 0; i < ticks(20) && !combat.result; i++) {
-    advance(1)
-    if (rival.path.length) actions.add('Propulsion')
-    if (rival.orbit) actions.add('Orbit')
-    if (rival.backdraft) actions.add('Backdraft')
-    if (combat.rivalRune) actions.add(combat.rivalRune.mage)
-    if (combat.rivalCrush) actions.add('crush')
-    if (combat.counter) actions.add('slam')
-    if (combat.hazard) actions.add('storm')
-    for (const shot of combat.bolts) actions.add(shot.kind)
-  }
-  const expected = {
-    Battlemage: ['Propulsion', 'crush', 'slam'],
-    Pyromancer: ['Backdraft', 'hostileFire', 'hostileEmber'],
-    Stormcaller: ['Orbit', 'enemy', 'storm'],
-  }
-  expect(actions).toEqual(new Set([opponent, ...expected[opponent]]))
-  expect(combat.result).toBe('Defeated')
+  expect(createCombat('Attacking', duel).result).toBe('')
 })

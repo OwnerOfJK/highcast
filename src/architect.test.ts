@@ -1,15 +1,14 @@
 import { expect, it } from 'vitest'
 import { castManifest, manifest, planManifest, shatterTarget } from './architect'
-import { courtStarts, courtyard } from './arena'
+import { courtyard } from './arena'
 import { createCombat, queuePrimary, refillPracticeSpells, updateCombat, type Mode } from './combat'
-import { createPlayer, simulate, step } from './movement'
+import { simulate, step } from './movement'
 
 const idle = { x: 0, y: 0, z: 0 }
 
 function practice(mode: Mode = 'Passive') {
-  const player = createPlayer(courtStarts[0], courtyard)
   const combat = createCombat(mode, courtyard, 'Architect')
-  const enemy = combat.opponent
+  const { player, opponent: enemy } = combat
   function aim(yaw = 0, pitch = 0) {
     const cos = Math.cos(pitch)
     const direction = { x: -Math.sin(yaw) * cos, y: Math.sin(pitch), z: -Math.cos(yaw) * cos }
@@ -18,7 +17,7 @@ function practice(mode: Mode = 'Passive') {
   function advance(ticks: number, walk = idle) {
     for (let i = 0; i < ticks; i++) {
       simulate(player, walk)
-      updateCombat(combat, player, aim())
+      updateCombat(combat, aim())
     }
   }
   return { player, enemy, combat, aim, advance }
@@ -31,7 +30,7 @@ it('blocks enemy fire and spends the targeted wall on Shatter even with no Manif
   expect(castManifest(combat, player, aim())).toBe(false)
   expect(castManifest(combat, player, aim(Math.PI / 2))).toBe(true)
   advance(300)
-  expect(combat.playerHealth).toBe(100)
+  expect(player.health).toBe(100)
   expect(combat.bolts).toHaveLength(0)
   expect(player.charges).toBe(0)
   simulate(player, idle, shatterTarget(player, combat.walls, aim(0.13)))
@@ -49,7 +48,7 @@ it('catches an in-flight shot, reflects from both ends and hits a dummy outside 
   const { player, enemy, combat, aim, advance } = practice()
   enemy.position.x = 1.88
   enemy.position.z = 5
-  queuePrimary(combat)
+  queuePrimary(player)
   advance(35)
   castManifest(combat, player, aim())
   advance(50)
@@ -86,7 +85,7 @@ it('stops movement on the angled wall face and restores the route on expiry', ()
   castManifest(combat, player, aim(angle, -Math.PI / 10))
   advance(160, forward)
   expect(Math.hypot(player.position.x, 13 - player.position.z)).toBeCloseTo(6 - manifest.thickness / 2 - 0.32)
-  refillPracticeSpells(combat, player)
+  refillPracticeSpells(combat)
   expect(player.charges).toBe(2)
   advance(manifest.duration - 160)
   expect(combat.walls).toHaveLength(0)

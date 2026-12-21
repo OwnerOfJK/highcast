@@ -1,5 +1,3 @@
-import type { Mage, Wizard } from './spells'
-
 let context: AudioContext | undefined
 export const sound = { volume: 0.4 }
 
@@ -23,30 +21,9 @@ function tone(start: number, end: number, delay: number, duration: number, level
   oscillator.stop(at + duration)
 }
 
-export function castSound(mage: Wizard) {
-  if (mage === 'Architect') {
-    tone(392, 784, 0, 0.26, 0.16)
-    tone(1175, 587, 0.02, 0.37, 0.08)
-    return
-  }
-  if (mage === 'Battlemage') {
-    tone(294, 587, 0, 0.26, 0.16)
-    tone(880, 587, 0.012, 0.25, 0.105)
-    tone(440, 880, 0.045, 0.24, 0.08)
-    return
-  }
-  if (mage === 'Pyromancer') {
-    tone(196, 494, 0, 0.15, 0.16)
-    tone(330, 66, 0.025, 0.28, 0.18)
-    tone(523, 784, 0.07, 0.33, 0.08)
-    return
-  }
-  tone(330, 988, 0, 0.18, 0.12)
-  tone(660, 1320, 0.018, 0.2, 0.05)
-  tone(294, 147, 0.045, 0.38, 0.24)
-  tone(587, 587, 0.06, 0.55, 0.09)
-  tone(880, 884, 0.085, 0.58, 0.06)
-  tone(1175, 1169, 0.12, 0.62, 0.035)
+export function refractionSound() {
+  tone(392, 784, 0, 0.26, 0.16)
+  tone(1175, 587, 0.02, 0.37, 0.08)
 }
 
 export function manifestSound() {
@@ -65,19 +42,6 @@ export function forceWaveSound() {
   tone(180, 55, 0, 0.42, 0.24)
   tone(440, 220, 0.012, 0.34, 0.12)
   tone(880, 660, 0.026, 0.26, 0.07)
-}
-
-export function crushSound() {
-  tone(220, 55, 0, 0.25, 0.35)
-  tone(1175, 880, 0, 0.27, 0.075)
-  tone(1760, 1762, 0.02, 0.37, 0.04)
-}
-
-export function runeSound(mage: Mage) {
-  const root = mage === 'Battlemage' ? 294 : mage === 'Pyromancer' ? 220 : 440
-  tone(root, root * 2, 0, 0.26, 0.14)
-  tone(root * 1.5, root * 3, 0.04, 0.33, 0.1)
-  tone(root * 2, root / 3, 0.23, 0.32, 0.22)
 }
 
 export function impactSound(hit: boolean) {
@@ -127,36 +91,9 @@ export function clashSound() {
   tone(1976, 1964, 0.04, 0.35, 0.05)
 }
 
-export function markSound() {
-  tone(392, 785, 0, 0.5, 0.13)
-  tone(587, 1175, 0.06, 0.72, 0.1)
-}
-
-export function armSound() {
+export function splitSound() {
   tone(587, 880, 0, 0.24, 0.06)
   tone(1175, 1760, 0.04, 0.32, 0.05)
-}
-
-export function detonationSound() {
-  tone(1480, 196, 0, 0.12, 0.19)
-  tone(110, 880, 0.02, 0.24, 0.22)
-  tone(220, 1760, 0.03, 0.21, 0.09)
-}
-
-export function eruptionSound() {
-  tone(78, 312, 0, 0.35, 0.32)
-  tone(440, 1320, 0.03, 0.46, 0.16)
-}
-
-export function fireSound() {
-  tone(146, 586, 0, 0.3, 0.18)
-  tone(220, 880, 0, 0.3, 0.11)
-  tone(510, 93, 0.3, 0.38, 0.29)
-}
-
-export function explosionSound() {
-  tone(110, 30, 0, 0.45, 0.38)
-  tone(294, 80, 0.01, 0.24, 0.2)
 }
 
 export function slamSound() {
