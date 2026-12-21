@@ -1,4 +1,4 @@
-import type { Mage } from './spells'
+import type { Mage, Wizard } from './spells'
 
 let context: AudioContext | undefined
 export const sound = { volume: 0.4 }
@@ -23,7 +23,12 @@ function tone(start: number, end: number, delay: number, duration: number, level
   oscillator.stop(at + duration)
 }
 
-export function castSound(mage: Mage) {
+export function castSound(mage: Wizard) {
+  if (mage === 'Architect') {
+    tone(392, 784, 0, 0.26, 0.16)
+    tone(1175, 587, 0.02, 0.37, 0.08)
+    return
+  }
   if (mage === 'Battlemage') {
     tone(294, 587, 0, 0.26, 0.16)
     tone(880, 587, 0.012, 0.25, 0.105)
@@ -42,6 +47,18 @@ export function castSound(mage: Mage) {
   tone(587, 587, 0.06, 0.55, 0.09)
   tone(880, 884, 0.085, 0.58, 0.06)
   tone(1175, 1169, 0.12, 0.62, 0.035)
+}
+
+export function manifestSound() {
+  tone(146, 294, 0, 0.3, 0.22)
+  tone(440, 880, 0.025, 0.36, 0.1)
+  tone(587, 1175, 0.06, 0.4, 0.08)
+}
+
+export function shatterSound() {
+  tone(196, 49, 0, 0.4, 0.4)
+  tone(1175, 1760, 0.01, 0.36, 0.12)
+  tone(1568, 1319, 0.04, 0.46, 0.08)
 }
 
 export function forceWaveSound() {

@@ -1,12 +1,12 @@
 import type { Box, Vector } from './arena'
-import { firstHit } from './collision'
+import { firstHit, inside } from './collision'
 import { step } from './movement'
 
 export type Projectile = {
   position: Vector
   velocity: Vector
   age: number
-  kind: 'bolt' | 'enemy' | 'fireball' | 'hostileFire' | 'ember' | 'hostileEmber'
+  kind: 'bolt' | 'refraction' | 'enemy' | 'fireball' | 'hostileFire' | 'ember' | 'hostileEmber'
   fanHits?: Set<Vector>
 }
 type Guard = { center: Vector; radius: number }
@@ -20,12 +20,6 @@ export function hostile(shot: Projectile) {
 
 function fiery(shot: Projectile) {
   return shot.kind === 'fireball' || shot.kind === 'hostileFire'
-}
-
-function inside(point: Vector, bounds: Box) {
-  return point.x >= bounds.min.x && point.x <= bounds.max.x &&
-    point.y >= bounds.min.y && point.y <= bounds.max.y &&
-    point.z >= bounds.min.z && point.z <= bounds.max.z
 }
 
 function minus(a: Vector, b: Vector) {
@@ -85,7 +79,8 @@ export function advanceProjectiles(shots: Projectile[], solids: Box[], wizard: B
       if (hit) contacts.push(hit)
     }
     const targets = hostile(shot) ? [wizard] : enemies
-    const overlap = targets.find(target => inside(shot.position, target))
+    const overlap = targets.find(target => inside(shot.position, target)) ??
+      solids.find(solid => solid.yaw !== undefined && inside(shot.position, solid))
     if (overlap) {
       contacts.push({ kind: 'Impact', time: 0, shot, point: shot.position, surface: overlap })
       continue

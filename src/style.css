@@ -65,7 +65,7 @@ aside b, #hits, .warning {
 }
 #health i { display: block; height: 100%; background: #77f4cf; }
 #health b { font-size: 12px; color: white; }
-#charge span, #rivalCharges span {
+#charge span, #signature span, #rivalCharges span {
   color: var(--aqua);
   width: 11px;
   height: 11px;
@@ -181,6 +181,9 @@ aside strong { font-weight: 500; }
   gap: 8px;
   align-items: center;
 }
+#roster #playerPick.practice { grid-template-columns: 52px repeat(4, 1fr); }
+#playerPick.practice label { font-size: 15px; gap: 5px; }
+#playerPick.practice label::after { display: none; }
 #roster small { text-align: left; letter-spacing: 0.13em; margin: 0; color: var(--magic); }
 #rivalPick small { color: #ffab96; }
 #roster label {
@@ -267,7 +270,8 @@ output { top: 18vh; left: 3vw; font: 13px/1.6 monospace; white-space: pre; }
   nav { grid-template-columns: repeat(2, 1fr); }
   nav label { gap: 4px; padding: 8px 0; }
   #roster > div { grid-template-columns: 1fr 1fr 1fr; gap: 4px; }
-  #roster small { grid-column: span 3; }
+  #roster small { grid-column: 1 / -1; }
+  #roster #playerPick.practice { grid-template-columns: 1fr 1fr; }
   #roster label { font-size: 13px; gap: 4px; }
   #roster label::after { display: none; }
   #roster svg { width: 16px; }

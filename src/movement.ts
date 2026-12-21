@@ -1,5 +1,6 @@
 import { aimDistance, courtyard, opponentBounds, practice, type Arena, type Box, type Vector } from './arena'
 import { expand, firstHit, move } from './collision'
+import type { ManifestWall } from './architect'
 
 export const step = 1 / 120
 export const settings = {
@@ -20,6 +21,8 @@ type Backdraft = { origin: Vector; age: number; boosted: boolean }
 export function createPlayer({ x, y, z }: Vector, arena = practice) {
   return {
     arena,
+    barriers: [] as Box[],
+    shatter: undefined as ManifestWall | undefined,
     hover: 0,
     pushRemaining: 0,
     position: { x, y, z },
@@ -155,6 +158,7 @@ export type BurstTarget =
   | { kind: 'opponent'; path: Vector[]; opponent: Vector }
 
 export type Mobility = BurstTarget
+  | { kind: 'shatter'; path: Vector[]; wall: ManifestWall }
   | { kind: 'backdraft'; direction: Vector }
   | { kind: 'orbit'; anchor: Vector; sign: number }
   | { kind: 'release' }
@@ -240,6 +244,15 @@ export function advanceDash(player: Player, speed: number) {
   while (path.length && remaining > 0) {
     const delta = difference(position, path[0])
     const distance = length(delta)
+    if (player.barriers.length && !player.shatter) {
+      const travel = distance > remaining ? scaled(delta, remaining / distance) : delta
+      const hit = firstHit(position, travel, player.barriers)
+      if (hit) {
+        Object.assign(position, along(position, travel, hit.time))
+        path.length = 0
+        break
+      }
+    }
     if (distance > remaining + 1e-8) {
       Object.assign(velocity, scaled(delta, speed / distance))
       Object.assign(position, along(position, delta, remaining / distance))
@@ -255,12 +268,13 @@ export function advanceDash(player: Player, speed: number) {
     player.approach = undefined
     player.diving = false
     velocity.x = velocity.y = velocity.z = 0
-    player.grounded = !!firstHit(position, down, player.arena.obstacles)
+    player.grounded = !!firstHit(position, down, withBarriers(player, player.arena.obstacles))
   }
 }
 
 export function cancelMotion(player: Player) {
   player.path = []
+  player.shatter = undefined
   player.diving = false
   player.approach = undefined
   player.backdraft = undefined
@@ -276,14 +290,15 @@ function releaseOrbit(player: Player) {
   player.velocity.z *= 0.6
 }
 
-function beginMove(player: Player, action: Mobility) {
+export function beginMove(player: Player, action: Mobility) {
   if (action.kind === 'release') {
     if (player.orbit) releaseOrbit(player)
     return
   }
-  if (!player.charges || player.diving) return
+  if (player.diving || player.shatter || (action.kind !== 'shatter' && !player.charges)) return
   cancelMotion(player)
-  player.charges--
+  if (action.kind === 'shatter') player.shatter = action.wall
+  else player.charges--
   player.grounded = false
   if (action.kind === 'backdraft') {
     player.backdraft = { origin: { ...player.position }, age: 0, boosted: false }
@@ -310,6 +325,10 @@ function swing(player: Player, orbit: Orbit) {
   const next = along(position, velocity, step)
   player.grounded = move(position, velocity, step, arena.obstacles)
   if (--orbit.remaining === 0 || length(difference(position, next)) > 1e-6) releaseOrbit(player)
+}
+
+export function withBarriers(player: Player, obstacles: Box[]) {
+  return player.barriers.length ? [...obstacles, ...player.barriers] : obstacles
 }
 
 export function simulate(player: Player, walk: Vector, launch?: Mobility | Vector[], roll?: Vector) {
@@ -366,10 +385,11 @@ export function simulate(player: Player, walk: Vector, launch?: Mobility | Vecto
     velocity.z = walk.z * settings.speed
   }
   velocity.y -= settings.gravity * step
-  player.grounded = move(player.position, velocity, step, player.arena.obstacles)
+  player.grounded = move(player.position, velocity, step, withBarriers(player, player.arena.obstacles))
 }
 
 export function movePushed(player: Player, obstacles: Box[]) {
+  obstacles = withBarriers(player, obstacles)
   const { velocity } = player
   velocity.y -= settings.gravity * step
   const touchedGround = move(player.position, velocity, step, obstacles)

@@ -279,6 +279,7 @@ function ruptureMagic(scene: THREE.Scene, hostile = false) {
 }
 
 const projectileColors = {
+  refraction: [0xffc553, 0x66ffe1],
   bolt: [0xb7faff, 0x7d80ff],
   ember: [0xffaf29, 0xff4b0d],
   hostileEmber: [0xff3414, 0xffbf25],
@@ -510,7 +511,7 @@ export function spellEffects(scene: THREE.Scene, camera: THREE.Camera) {
   const drawRivalCrush = crushMagic(scene, true)
   const drawSlam = slamMagic(scene)
   const drawClash = clashMagic(scene)
-  const orbs: Record<Projectile['kind'], ReturnType<typeof createOrb>[]> = { bolt: [], enemy: [], ember: [], hostileEmber: [], fireball: [], hostileFire: [] }
+  const orbs: Record<Projectile['kind'], ReturnType<typeof createOrb>[]> = { bolt: [], refraction: [], enemy: [], ember: [], hostileEmber: [], fireball: [], hostileFire: [] }
   const burst = new THREE.Group()
   scene.add(burst)
   const glow = light(burst, halo, aqua, 2.4)
@@ -527,7 +528,7 @@ export function spellEffects(scene: THREE.Scene, camera: THREE.Camera) {
     drawRivalCrush(combat.rivalCrush)
     drawSlam(combat.shockwave)
     drawClash(combat.clash)
-    for (const kind of ['bolt', 'enemy', 'ember', 'hostileEmber', 'fireball', 'hostileFire'] as const) {
+    for (const kind of Object.keys(orbs) as Projectile['kind'][]) {
       const pool = orbs[kind]
       let index = 0
       for (const shot of combat.bolts) {

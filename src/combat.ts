@@ -1,14 +1,15 @@
 import { aimDistance, box, courtyard, duel, gauntlet, hunt, opponentBounds, practice, type Box, type Vector } from './arena'
 import { firstHit } from './collision'
-import { along, cancelMotion, createPlayer, difference, settings, step, type Player } from './movement'
+import { refract, shatter, updateWalls, type ManifestWall } from './architect'
+import { along, cancelMotion, createPlayer, difference, scaled, settings, step, type Player } from './movement'
 import { dive } from './propulsion'
 import { advanceProjectiles, hostile, type Projectile } from './projectiles'
 import { disableTicks, interruptCast, maxHealth, opponents, updateOpponents, type Enemy } from './opponents'
 import { createDuelist, recordRangedHit, updateDuelist } from './duel'
 import {
   bolt, canDetonate, chest, courtKit, courtSlam, createMark, crush, ember, fireball, forceWave, inCrush, kits,
-  launchForceWave, rupture, slam, targetCrush, targetRupture, waveTargetDepth,
-  type Aim, type Crush, type ForceWave, type GroundTarget, type Mage, type Mark,
+  launchForceWave, playerKit, refraction, rupture, slam, targetCrush, targetRupture, waveTargetDepth,
+  type Aim, type Crush, type ForceWave, type GroundTarget, type Mage, type Mark, type Wizard,
 } from './spells'
 import { activateRune, canRepel, conduit, followCaster, repulsion, runeSpells, touchesLine, wall, type RuneCast, type RunePlan } from './runes'
 
@@ -25,13 +26,15 @@ export type { Projectile } from './projectiles'
 type Wave = { point: Vector; age: number }
 type ClashKind = 'Clash' | 'Blocked' | 'Rival blocked' | 'Fireball incoming'
 
-export function createCombat(mode: Mode = 'Attacking', arena = practice, mage: Mage = 'Battlemage', rival: Mage = 'Pyromancer') {
+export function createCombat(mode: Mode = 'Attacking', arena = practice, mage: Wizard = 'Battlemage', rival: Mage = 'Pyromancer') {
   const enemies = opponents(arena, rival)
   return {
     mode,
     arena,
     mage,
-    kit: arena === courtyard ? courtKit : kits[mage],
+    kit: playerKit(mage, arena === courtyard),
+    walls: [] as ManifestWall[],
+    shattered: undefined as { wall: ManifestWall; age: number } | undefined,
     slam: arena === courtyard ? courtSlam : slam,
     forceWaves: [] as ForceWave[],
     enemies,
@@ -138,7 +141,7 @@ function impact(combat: Combat, point: Vector, kind: Projectile['kind'], direct?
   combat.impact = point
   combat.impactTime = impactDuration
   if (direct) {
-    const kit = kind === 'ember' ? kits.Pyromancer : kits.Stormcaller
+    const kit = kind === 'refraction' ? combat.kit : kind === 'ember' ? kits.Pyromancer : kits.Stormcaller
     hitOpponent(combat, direct, kit.attack.damage, kit.primary)
     if (combat.duelist) recordRangedHit(combat.duelist)
   }
@@ -147,7 +150,7 @@ function impact(combat: Combat, point: Vector, kind: Projectile['kind'], direct?
 function projectilePath(combat: Combat, position: Vector, { eye, direction, yaw }: Aim) {
   const enemies = activeEnemies(combat)
   const bodies = enemies.map(enemy => opponentBounds(enemy.position))
-  const surfaces = [...combat.arena.solids, ...bodies]
+  const surfaces = [...combat.arena.solids, ...combat.walls, ...bodies]
   const ray = { x: direction.x * aimDistance, y: direction.y * aimDistance, z: direction.z * aimDistance }
   const aimHit = firstHit(eye, ray, surfaces)
   const time = aimHit?.time ?? 1
@@ -174,14 +177,16 @@ function projectilePath(combat: Combat, position: Vector, { eye, direction, yaw 
   return { origin, delta, distance, direct, hit, point, surfaces }
 }
 
-function fire(combat: Combat, position: Vector, aim: Aim, kind: 'bolt' | 'fireball' | 'ember') {
-  const { origin, delta, distance, direct } = projectilePath(combat, position, aim)
+function fire(combat: Combat, position: Vector, aim: Aim, kind: 'bolt' | 'fireball' | 'ember' | 'refraction') {
+  const { origin, delta, distance, direct, hit } = projectilePath(combat, position, aim)
   if (distance < 0.001) {
+    const wall = combat.walls.find(wall => wall === hit?.box)
+    if (kind === 'refraction' && wall) combat.bolts.push(...refract(wall, scaled(aim.direction, refraction.speed), origin))
     impact(combat, origin, kind, direct)
     return
   }
-  const scale = (kind === 'fireball' ? fireball.speed : kind === 'ember' ? ember.speed : bolt.speed) / distance
-  const velocity = { x: delta.x * scale, y: delta.y * scale, z: delta.z * scale }
+  const spell = { fireball, ember, bolt, refraction }[kind]
+  const velocity = scaled(delta, spell.speed / distance)
   combat.bolts.push({ kind, age: 0, position: origin, velocity })
 }
 
@@ -361,6 +366,18 @@ function advanceForceWaves(combat: Combat, player: Player) {
   })
 }
 
+function updateShatter(combat: Combat, player: Player) {
+  const wall = updateWalls(combat, player)
+  if (!wall) return
+  const origin = chest(wall.point)
+  const enemy = combat.opponent
+  const delta = difference(origin, chest(enemy.position))
+  if (enemy.invulnerable || Math.hypot(delta.x, delta.y, delta.z) > shatter.radius) return
+  if (firstHit(origin, delta, [...combat.arena.solids, ...combat.walls])) return
+  hitOpponent(combat, enemy, shatter.damage, combat.kit.mobility)
+  pushAway(enemy, wall.point, wall.yaw, shatter.push)
+}
+
 function ageSpells(combat: Combat) {
   const { counter, mark, hazard } = combat
   if (counter && ++counter.age >= slam.duration) combat.counter = undefined
@@ -427,7 +444,7 @@ function updateRunes(combat: Combat, player: Player) {
   if (combat.pendingRune && !combat.runeCooldown) {
     combat.rune = activateRune(combat.pendingRune)
     combat.pendingRune = undefined
-    combat.runeCooldown = runeSpells[combat.mage].cooldown
+    combat.runeCooldown = runeSpells[combat.rune.mage].cooldown
   }
   if (combat.rune) applyRune(combat, combat.rune, player, player)
   if (combat.rivalRune) applyRune(combat, combat.rivalRune, combat.opponent, player)
@@ -469,7 +486,7 @@ function advanceBolts(combat: Combat, player: Player) {
   const wizard = combat.duelist ? opponentBounds(player.position) : box(x, y, z, 0.9, 1.8, 0.9)
   const enemies = activeEnemies(combat)
   const bodies = enemies.map(enemy => opponentBounds(enemy.position))
-  const { solids } = combat.arena
+  const solids = combat.walls.length ? [...combat.arena.solids, ...combat.walls] : combat.arena.solids
   const guard = slamGuard(combat.shockwave)
   const rivalGuard = combat.duelist && slamGuard(combat.counter)
   for (const contact of advanceProjectiles(combat.bolts, solids, wizard, bodies, guard, rivalGuard)) {
@@ -486,6 +503,10 @@ function advanceBolts(combat: Combat, player: Player) {
       }
       combat.clash = { point, kind, age: 0 }
       continue
+    }
+    if (shot.kind === 'refraction' && !shot.fanHits) {
+      const wall = combat.walls.find(wall => wall === contact.surface)
+      if (wall) combat.bolts.push(...refract(wall, shot.velocity, point))
     }
     if ((shot.kind === 'bolt' || shot.kind === 'enemy') && shot.velocity.y < 0) {
       const mark = armedMarkAt(combat, contact.surface, point)
@@ -541,6 +562,7 @@ function advanceCombat(combat: Combat, player: Player, aim?: Aim) {
   combat.interrupted = false
   if (combat.clash && ++combat.clash.age * step >= impactDuration) combat.clash = undefined
   ageSpells(combat)
+  if (combat.mage === 'Architect') updateShatter(combat, player)
   updateSlam(combat, player, aim?.yaw ?? 0)
   if (combat.duelist && combat.opponent.health) updateDuelist(combat, player, combat.duelist)
   updateRunes(combat, player)
@@ -560,7 +582,8 @@ function advanceCombat(combat: Combat, player: Player, aim?: Aim) {
   combat.buffered = 0
   combat.primaryAge = 0
   combat.cooldown = Math.round(combat.kit.attack.cooldown / step)
-  if (combat.arena === courtyard) combat.forceWaves.push(launchForceWave(player, aim, combat.opponent))
+  if (combat.mage === 'Architect') fire(combat, player.position, aim, 'refraction')
+  else if (combat.arena === courtyard) combat.forceWaves.push(launchForceWave(player, aim, combat.opponent))
   else if (combat.mage === 'Battlemage') combat.crush = targetCrush(player, aim, activeEnemies(combat))
   else fire(combat, player.position, aim, combat.mage === 'Pyromancer' ? 'ember' : 'bolt')
   return true

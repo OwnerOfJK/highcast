@@ -1,6 +1,7 @@
 import GUI from 'lil-gui'
 import { arenas, courtyard, courtStarts, duel, hunt, practice, starts, type Arena, type Vector } from './arena'
-import { createPlayer, hoverTicks, orbitTicks, rollTicks, settings, simulate, step, type Mobility, type Player } from './movement'
+import { beginMove, createPlayer, hoverTicks, orbitTicks, rollTicks, settings, simulate, step, type Mobility, type Player } from './movement'
+import { castManifest, manifest, shatterTarget } from './architect'
 import { findFocus, propulsion, propulsionTarget, type Focus } from './propulsion'
 import {
   activeEnemies, aimDetonation, aimRupture, bolt, canPlaceRupture, createCombat, damageFlashDuration, fireball, maxHealth, queuePrimary, queueRupture,
@@ -14,7 +15,7 @@ import { attackCue } from './duel'
 import { canDetonate, crush, inCrush, kits, launchForceWave, targetCrush, waveTargetDepth, type Aim } from './spells'
 import {
   armSound, burstSound, castSound, clashSound, crushSound, detonationSound, duelCueSound, enableSound, eruptionSound, explosionSound, fireSound, hurtSound,
-  forceWaveSound, impactSound, markSound, queueSound, rollSound, runeSound, slamSound, sound, unavailableSound, warningSound,
+  forceWaveSound, impactSound, manifestSound, markSound, queueSound, rollSound, runeSound, shatterSound, slamSound, sound, unavailableSound, warningSound,
 } from './sound'
 import './style.css'
 
@@ -88,13 +89,17 @@ function clearInput() {
 }
 
 function reset() {
-  const layout = arena === practice && roster.picks.player === 'Battlemage' ? courtyard : arena
+  const mage = roster.selectedPlayer(arena)
+  const layout = arena === practice && (mage === 'Battlemage' || mage === 'Architect') ? courtyard : arena
   const start = layout === courtyard ? courtStarts[spawn] : layout === practice ? { ...layout.start, ...starts[spawn] } : layout.start
   player = createPlayer(start, layout)
   view.reset(layout)
-  combat = createCombat(controls.mode, layout, roster.picks.player, roster.picks.rival)
+  combat = createCombat(controls.mode, layout, mage, roster.picks.rival)
+  const chargeLabel = mage === 'Architect' ? signatureStatus : status
+  chargeLabel.before(...pips)
   title.textContent = arena.name + ' · ' + combat.mage
-  roster.show(layout)
+  roster.show(layout, mage)
+  guidesControl.show(mage === 'Architect')
   previous = { ...player.position }
   displayedPosition = { ...player.position }
   accumulator = 0
@@ -120,6 +125,7 @@ gui.add(settings, 'arrivalDistance', 1.5, 4, 0.1).name('Stop distance (m)')
 gui.add(settings, 'tolerance', 0, 0.6, 0.05).name('Opponent margin (m)')
 gui.add(settings, 'gravity', 10, 55, 1).name('Gravity')
 gui.add(settings, 'speed', 2, 12, 0.5).name('Ground speed')
+const guidesControl = gui.add(view.options, 'wallGuides').name('Wall guides')
 gui.add(view.options, 'distance', 2, 5, 0.1).name('Camera distance')
 gui.add(view.options, 'fov', 50, 95, 1).name('Field of view').onChange(view.resize)
 gui.add(bolt, 'speed', 15, 60, 1).name('Lightning speed')
@@ -181,11 +187,11 @@ function togglePlacement(mode: 'storm' | 'rune') {
 }
 
 function confirmPlacement() {
-  const aim = view.aim(displayedPosition, yaw, pitch)
+  const aim = view.aim(displayedPosition, yaw, pitch, combat.walls)
   const anchor = placing === 'rune' && targetRune(player, aim)
   const accepted = placing === 'storm'
     ? queueRupture(combat, aimRupture(combat, aim))
-    : queueRune(combat, anchor ? runePlan(combat.mage, player, anchor) : undefined)
+    : queueRune(combat, anchor && combat.mage !== 'Architect' ? runePlan(combat.mage, player, anchor) : undefined)
   acknowledge(placing === 'storm' ? signatureStatus : tacticalStatus, accepted)
   if (accepted) placing = undefined
 }
@@ -195,10 +201,19 @@ document.addEventListener('mousedown', event => {
   if (event.button === 0) {
     if (placing) return confirmPlacement()
     const accepted = queuePrimary(combat)
-    if (accepted && !combat.cooldown) clickAim = view.aim(displayedPosition, yaw, pitch)
+    if (accepted && !combat.cooldown) clickAim = view.aim(displayedPosition, yaw, pitch, combat.walls)
     acknowledge(primaryStatus, accepted, !!combat.cooldown)
   }
   if (event.button !== 2) return
+  if (combat.mage === 'Architect') {
+    const accepted = castManifest(combat, player, view.aim(displayedPosition, yaw, pitch, combat.walls))
+    acknowledge(signatureStatus, accepted)
+    if (accepted) {
+      manifestSound()
+      if (!controls.cooldowns) refillPracticeSpells(combat, player)
+    } else showFeedback(player.charges ? 'No space for a wall' : 'Manifest recharging')
+    return
+  }
   if (combat.mage === 'Stormcaller') return togglePlacement('storm')
   if (combat.mage === 'Pyromancer') return acknowledge(signatureStatus, queueFireball(combat), !!combat.fireballCooldown)
   const delayed = !player.grounded || !!launch || !!combat.slamCooldown
@@ -239,17 +254,23 @@ window.addEventListener('keydown', event => {
   if (event.code === 'Space') {
     event.preventDefault()
     if (launch) return
-    launch = movementLock(view.aim(displayedPosition, yaw, pitch))
+    launch = movementLock(view.aim(displayedPosition, yaw, pitch, combat.walls))
     if (launch?.kind === 'backdraft') explosionSound()
     else if (launch?.kind === 'release') rollSound()
     else if (launch) burstSound()
+    else if (combat.mage === 'Architect') showFeedback(combat.walls.length ? 'Aim near a reachable wall' : 'Manifest a wall first')
     else if (player.charges) showFeedback(combat.mage === 'Stormcaller' ? 'Aim at a nearby rune' : 'No clear route')
     acknowledge(status, !!launch)
+    if (launch?.kind === 'shatter') {
+      beginMove(player, launch)
+      launch = undefined
+    }
   }
 })
 window.addEventListener('keyup', event => keys.delete(event.code))
 
 function movementLock(aim: Aim) {
+  if (combat.mage === 'Architect') return shatterTarget(player, combat.walls, aim)
   const strafe = Number(keys.has('KeyD')) - Number(keys.has('KeyA'))
   if (player.arena === courtyard) {
     const forward = Number(keys.has('KeyW')) - Number(keys.has('KeyS'))
@@ -360,6 +381,10 @@ function showRound(ledge?: Vector) {
 }
 
 function signatureLabel() {
+  if (combat.mage === 'Architect') {
+    if (!player.charges) return cooldownLabel(player.rechargeTicks - player.recharge)
+    return combat.walls.length === 2 ? 'Replace oldest' : 'Ready'
+  }
   if (combat.mage === 'Pyromancer') {
     if (combat.fireballIn) return 'Casting'
     return combat.fireballCooldown ? cooldownLabel(combat.fireballCooldown) : 'Ready'
@@ -382,6 +407,7 @@ function signatureLabel() {
 }
 
 function routeLabel(target: Mobility) {
+  if (target.kind === 'shatter') return 'Shatter'
   if (target.kind === 'platform') {
     if (!target.side) return 'Ledge'
     if (target.side === 'back') return 'Rear ledge'
@@ -397,21 +423,25 @@ function updateHud(aim: ReturnType<typeof view.render>) {
   const court = player.arena === courtyard
   crosshair.classList.toggle('assisted', !placing && kind === 'platform')
   crosshair.classList.toggle('anchor', !placing && (kind === 'anchor' || kind === 'orbit'))
-  crosshair.classList.toggle('opponent', !placing && (kind === 'opponent' || kind === 'vault'))
+  crosshair.classList.toggle('opponent', !placing && (kind === 'opponent' || kind === 'vault' || kind === 'shatter'))
   crosshair.classList.toggle('snapped', !!preview?.snapped)
   crosshair.classList.toggle('targeting', !!plan || !!preview)
   const crushTarget = !court && combat.mage === 'Battlemage' && !placing && targetCrush(player, aim, activeEnemies(combat))
-  const wave = court && !combat.cooldown && launchForceWave(player, aim, combat.opponent)
+  const wave = court && combat.mage === 'Battlemage' && !combat.cooldown && launchForceWave(player, aim, combat.opponent)
   const brackets = court ? !!wave && waveTargetDepth(wave, combat.opponent) !== undefined :
     !!crushTarget && combat.enemies.some(enemy => !enemy.disabled && !enemy.invulnerable && inCrush(crushTarget, enemy.position, arena))
   crosshair.classList.toggle('crush', brackets)
   const detonate = combat.mage === 'Stormcaller' && !placing && aimDetonation(combat, player.position, aim)
   crosshair.classList.toggle('detonate', !!detonate)
   let cue = ''
-  if (placing === 'rune') cue = (plan ? 'LMB · ' + kits[combat.mage].tactical : 'Aim at a rune') + '   /   Q · Cancel'
+  if (placing === 'rune') cue = (plan ? 'LMB · ' + combat.kit.tactical : 'Aim at a rune') + '   /   Q · Cancel'
   else if (placing === 'storm') cue = (preview ? 'LMB · Place' : 'Aim at ground') + '   /   RMB · Cancel'
   else if (detonate) cue = 'LMB · Detonate'
-  else if (court && player.diving) cue = 'Comet'
+  else if (combat.mage === 'Architect') {
+    if (player.shatter) cue = 'Shattering'
+    else if (target) cue = 'Space · ' + routeLabel(target)
+    else if (aim.manifest && !aim.manifest.valid) cue = 'Placement blocked'
+  } else if (court && player.diving) cue = 'Comet'
   else if (court && player.path.length && !combat.slamCooldown) cue = aim.inReach ? 'RMB · Slam now' : 'RMB · Dive'
   else if (court && target) cue = 'Space · ' + routeLabel(target)
   else if (kind === 'vault') cue = 'Space · Vault'
@@ -432,7 +462,11 @@ function updateHud(aim: ReturnType<typeof view.render>) {
   const report = combat.recentHits.slice(0, 3).map(hit => hit.damage + ' · ' + hit.spell).join('\n')
   if (damage.textContent !== report) damage.textContent = report
   let label = combat.mage === 'Stormcaller' ? 'Aim at rune' : 'Aim to lock'
-  if (court && target) label = routeLabel(target)
+  if (combat.mage === 'Architect') {
+    if (player.shatter) label = 'In flight'
+    else if (target) label = 'Wall locked'
+    else label = combat.walls.length ? 'Aim at wall' : 'Build a wall'
+  } else if (court && target) label = routeLabel(target)
   else if (kind) label = kind === 'backdraft' ? 'Ready' : kind === 'orbit' ? 'Rune locked' : kind
   else if (!player.charges) label = cooldownLabel(player.rechargeTicks - player.recharge)
   else if (player.diving) label = 'Diving'
@@ -467,7 +501,7 @@ function frame(now: number) {
     const releaseRupture = combat.pendingRupture === 'buffered' && combat.ruptureCooldown <= 1
     const needsAim = combat.fireballIn === 1 || (combat.buffered && combat.cooldown <= 1) ||
       releaseRupture || (combat.pendingSlam && player.grounded)
-    const aim = needsAim ? clickAim ?? view.aim(player.position, yaw, pitch) : undefined
+    const aim = needsAim ? clickAim ?? view.aim(player.position, yaw, pitch, combat.walls) : undefined
     const lastImpact = combat.impact
     const lastExplosion = combat.explosion
     const hitsBefore = combat.hits
@@ -475,11 +509,16 @@ function frame(now: number) {
     const rivalChargesBefore = combat.opponent.charges
     const boosted = player.backdraft?.boosted
     if (updateCombat(combat, player, aim)) {
-      if (player.arena === courtyard) forceWaveSound()
+      if (player.arena === courtyard && combat.mage === 'Battlemage') forceWaveSound()
       else castSound(combat.mage)
     }
     if (!controls.cooldowns) refillPracticeSpells(combat, player)
-    if (combat.rune?.age === 0) runeSound(combat.mage)
+    if (combat.shattered?.age === 0) shatterSound()
+    if (combat.walls.some(wall => wall.flash === manifest.flash)) {
+      armSound()
+      showFeedback('Refracted')
+    }
+    if (combat.rune?.age === 0) runeSound(combat.rune.mage)
     if (combat.rivalRune?.age === 0) warningSound()
     if (!boosted && player.backdraft?.boosted) {
       burstSound()

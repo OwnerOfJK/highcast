@@ -1,7 +1,7 @@
 import { courtyard, duel, gauntlet, hunt, perch, type Arena, type Vector } from './arena'
 import { firstHit } from './collision'
 import type { Combat } from './combat'
-import { advanceDash, createPlayer, landingPath, movePushed, step, type Player } from './movement'
+import { advanceDash, createPlayer, landingPath, movePushed, step, withBarriers, type Player } from './movement'
 import { createMark, kits, slam, type Mage } from './spells'
 
 export const dummy = { x: 5.2, y: 0, z: -6.5 }
@@ -126,7 +126,7 @@ function shoot(combat: Combat, caster: Enemy, player: Player) {
   if (caster.role !== 'Dummy' || combat.mode !== 'Mobile' || !caster.grounded || caster.pushRemaining || caster.shotsFired % 2) return
   const route = caster.arena === courtyard ? courtPatrol : patrol
   for (let i = 0; i < route.length; i++) {
-    const path = landingPath(caster.position, route[caster.waypoint], Infinity, caster.arena.enemyObstacles)
+    const path = landingPath(caster.position, route[caster.waypoint], Infinity, withBarriers(caster, caster.arena.enemyObstacles))
     caster.waypoint = (caster.waypoint + 1) % route.length
     if (path) {
       caster.path = path

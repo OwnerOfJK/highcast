@@ -1,7 +1,7 @@
 import type { Arena, Vector } from './arena'
 import { firstHit } from './collision'
 import { step, targetBurst, vault, type Mobility, type Player } from './movement'
-import type { Aim, Mage } from './spells'
+import type { Aim, Mage, Wizard } from './spells'
 
 const ticks = (seconds: number) => Math.round(seconds / step)
 export const repulsion = { radius: 10, push: 8, windup: ticks(0.25), duration: ticks(0.55), cooldown: ticks(4) }
@@ -44,7 +44,8 @@ export function targetRune(player: Player, { eye, direction }: Aim) {
   return best
 }
 
-export function mobilityTarget(player: Player, mage: Mage, aim: Aim, opponents: Vector[], strafe: number, linked?: Vector): Mobility | undefined {
+export function mobilityTarget(player: Player, mage: Wizard, aim: Aim, opponents: Vector[], strafe: number, linked?: Vector): Mobility | undefined {
+  if (mage === 'Architect') return
   if (player.orbit) return { kind: 'release' }
   if (!player.charges) return
   const { position, arena, approach } = player

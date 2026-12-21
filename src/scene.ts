@@ -4,7 +4,9 @@ import { block, gold, mesh, mint, ring } from './shapes'
 import { buildCathedral, buildCourtyard, buildDuelHall, buildObservatory } from './architecture'
 import { counterTicks, disableTicks, type Enemy } from './opponents'
 import { attackCue } from './duel'
-import { crush, kits, type Aim, type Mage } from './spells'
+import { crush, kits, playerKit, type Aim, type Mage, type Wizard } from './spells'
+import { planManifest } from './architect'
+import { manifestEffects } from './manifestEffects'
 import { runePlan, targetRune } from './runes'
 import { runeEffects } from './runeEffects'
 import { buildAnchors, fistMagic, spellEffects, staffMagic, warningRune } from './magic'
@@ -105,11 +107,20 @@ function buildSky(scene: THREE.Scene) {
   scene.background = sky
 }
 
-const robes = { Battlemage: 0x5036aa, Pyromancer: 0xb22d2a, Stormcaller: 0x245dae }
+const robes = { Architect: 0x19786e, Battlemage: 0x5036aa, Pyromancer: 0xb22d2a, Stormcaller: 0x245dae }
 
-function headpiece(mage: Mage) {
+function headpiece(mage: Wizard) {
   const crown = new THREE.Group()
   const shadow = 0x171536
+  if (mage === 'Architect') {
+    mesh(crown, new THREE.CylinderGeometry(0.31, 0.39, 0.28, 8), robes[mage], 0, 0.09, 0)
+    mesh(crown, new THREE.CylinderGeometry(0.39, 0.38, 0.06, 8), gold, 0, 0, 0)
+    for (const side of [-1, 1]) {
+      block(crown, gold, side * 0.28, 0.25, 0, 0.08, 0.55, 0.1).rotation.z = -side * 0.55
+    }
+    block(crown, mint, 0, 0.45, 0, 0.24, 0.24, 0.085, false).rotation.z = Math.PI / 4
+    return crown
+  }
   if (mage === 'Battlemage') {
     crown.rotation.z = -0.09
     mesh(crown, new THREE.CylinderGeometry(0.58, 0.6, 0.06, 12), shadow, 0, 0, 0)
@@ -130,10 +141,10 @@ function headpiece(mage: Mage) {
   return crown
 }
 
-function buildWizard(mage: Mage) {
+function buildWizard(mage: Wizard) {
   const wizard = new THREE.Group()
   const robe = robes[mage]
-  const accent = kits[mage].color
+  const accent = playerKit(mage, false).color
   const shadow = 0x171536
   for (const x of [-0.16, 0.16]) {
     block(wizard, shadow, x, 0.18, 0, 0.2, 0.36, 0.26)
@@ -193,6 +204,13 @@ function buildWizard(mage: Mage) {
         leftArm.rotation.x = focus * 1.35
       } else leftArm.rotation.x = 0
     } else {
+      if (mage === 'Architect') {
+        const newest = combat.walls.at(-1)
+        const lift = newest ? Math.max(0, 1 - newest.age * step / 0.32) : 0
+        leftArm.rotation.x = lift * 1.65
+        leftArm.position.z -= lift * 0.24
+        leftArm.position.y += lift * 0.3
+      }
       const sweep = progress < 0.24 ? Math.sin(progress / 0.24 * Math.PI / 2) : (1 - progress) ** 2 / 0.76 ** 2
       arm.rotation.x = sweep * 1.25 - heat * 0.42
       staff.rotation.x = -sweep * 2.45
@@ -333,10 +351,12 @@ export function createView(canvas: HTMLCanvasElement) {
   const drawDummy = buildTarget(scene, true)
   const wizards = Array.from({ length: 3 }, () => buildTarget(scene, false))
   const drawSpells = spellEffects(scene, camera)
+  const drawManifest = manifestEffects(scene)
   const drawRunes = runeEffects(scene)
   const pivot = new THREE.Group()
   scene.add(pivot)
   const models = {
+    Architect: buildWizard('Architect'),
     Battlemage: buildWizard('Battlemage'),
     Pyromancer: buildWizard('Pyromancer'),
     Stormcaller: buildWizard('Stormcaller'),
@@ -361,7 +381,7 @@ export function createView(canvas: HTMLCanvasElement) {
   diamond.renderOrder = 1
   const drop = ring(scene, slam.radius, 0.08, gold, 0)
 
-  const options = { distance: 4.1, fov: 70 }
+  const options = { distance: 4.1, fov: 70, wallGuides: true }
   function resize() {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     renderer.setSize(innerWidth, innerHeight)
@@ -417,9 +437,11 @@ export function createView(canvas: HTMLCanvasElement) {
     const floor = firstHit(position, { x: 0, y: -30, z: 0 }, arena.solids)
     shadow.position.set(position.x, (floor?.surface ?? 0) + 0.025, position.z)
 
-    const ray = aim(position, yaw, pitch)
+    const ray = aim(position, yaw, pitch, combat.walls)
     const target = movementLock(ray)
-    const destination = arena === courtyard && target && 'path' in target ? target.path.at(-1) : undefined
+    const manifest = combat.mage === 'Architect' && player.charges && options.wallGuides ? planManifest(combat, player, ray) : undefined
+    drawManifest(combat, manifest, target?.kind === 'shatter' ? target.wall : player.shatter)
+    const destination = arena === courtyard && target && target.kind !== 'shatter' && 'path' in target ? target.path.at(-1) : undefined
     landing.visible = !!destination
     if (destination) {
       landing.position.copy(destination)
@@ -428,7 +450,7 @@ export function createView(canvas: HTMLCanvasElement) {
       diamond.material.color.setHex(color)
       diamond.scale.setScalar(Math.max(0.8, camera.position.distanceTo(landing.position) / 22))
     }
-    const impact = arena === courtyard && player.path.length && !combat.slamCooldown ? divePoint(player) : undefined
+    const impact = arena === courtyard && combat.mage === 'Battlemage' && player.path.length && !combat.slamCooldown ? divePoint(player) : undefined
     const inReach = !!impact && withinWave(impact, combat.opponent, slam.radius)
     drop.visible = !!impact
     if (impact) {
@@ -437,7 +459,7 @@ export function createView(canvas: HTMLCanvasElement) {
     }
     const preview = placing === 'storm' ? aimRupture(combat, ray) : undefined
     const anchor = placing === 'rune' ? targetRune(player, ray) : undefined
-    const plan = anchor ? runePlan(combat.mage, player, anchor) : undefined
+    const plan = anchor && combat.mage !== 'Architect' ? runePlan(combat.mage, player, anchor) : undefined
     court.drawAnchors(position, anchor)
     const boltProgress = combat.primaryAge * step / Math.min(0.6, combat.kit.attack.cooldown)
     const fireProgress = combat.fireballAge * step / 0.45
@@ -451,11 +473,11 @@ export function createView(canvas: HTMLCanvasElement) {
     drawSpells(combat, preview)
     drawRunes(combat, player, plan)
     renderer.render(scene, camera)
-    return { ...ray, preview, plan, target, inReach }
+    return { ...ray, preview, plan, target, inReach, manifest }
   }
 
-  function aim(position: Vector, yaw: number, pitch: number) {
-    const { cameraBounds } = court.arena
+  function aim(position: Vector, yaw: number, pitch: number, walls: Combat['walls']) {
+    const cameraBounds = walls.length ? [...court.arena.cameraBounds, ...walls] : court.arena.cameraBounds
     camera.rotation.set(pitch, yaw, 0, 'YXZ')
     camera.position.copy(position)
     camera.position.y += 1.45

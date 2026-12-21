@@ -1,7 +1,7 @@
 import { expand } from './collision'
 
 export type Vector = { x: number; y: number; z: number }
-export type Box = { min: Vector; max: Vector; innerRadius?: number }
+export type Box = { min: Vector; max: Vector; innerRadius?: number; yaw?: number }
 export const aimDistance = 160
 
 export function box(x: number, bottom: number, z: number, width: number, height: number, depth: number): Box {

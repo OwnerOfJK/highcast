@@ -2,7 +2,21 @@
 
 The long-term goal is an online duel between two wizards in a vertical arena. Players win openings by anticipating where their opponent will move, dodging attacks and choosing where to land.
 
-The prototype is a **solo browser playground**. Free Practice opens on the experimental Battlemage. Press 4 for The Duel, where you can choose your wizard and opponent independently to try all nine matchups, including mirrors.
+The prototype is a **solo browser playground**. Free Practice opens on the Architect. Choose the Battlemage to compare both experiments in the same courtyard. Press 4 for The Duel, where you can choose your wizard and opponent independently to try all nine standard matchups, including mirrors.
+
+## Architect experiment in Free Practice
+
+The Architect builds temporary cover, turns a missed shot into two return paths and can trade a wall for an explosive dash. The two charge diamonds belong to Manifest. Shatter spends the wall you reach.
+
+**Right click · Manifest.** Cast instantly at the two mint marks. The wall faces you and stays fixed. Looking down brings it as close as 2 m, looking level places it 12 m away and looking up extends placement to 30 m. You can cast in the air or during a dash. The floor or ledge beneath the centre supports the wall. Red marks mean the placement is blocked and costs nothing. Toggle Wall guides in Tune practice to hide the marks.
+
+Each wall is 4 m wide and 3 m tall. It blocks movement and incoming shots for 8 seconds. The line along the top shows the time left. Each of the two charges takes 5 seconds to refill, one at a time. Building a third wall replaces the oldest wall available. A wall you are already dashing toward stays until impact.
+
+**Left click · Refraction.** Fire a projectile at 18 m/s for 18 damage. Hit one of your walls to reflect two shots back from opposite ends. You can build the wall after firing. The pair can hit a given target once and cannot split again. Recharges in 2 seconds.
+
+**Space · Shatter.** Look roughly toward your wall. A gold diamond marks the selected destination. A direct aim wins when two walls are close together. Dash to the wall to break it, dealing 30 damage within 4 m and pushing the dummy up to 5 m away. A blocked route costs nothing. Shift rolls on the ground. Q is unassigned.
+
+**Try it.** At the opening spawn, right-click, shoot the wall and press Space after the split. For a trickier hit, put a wall just behind the dummy with one edge lined up with its shoulder. Fire past that shoulder into the middle of the wall, then Shatter as the reflected shots return.
 
 ## Battlemage experiment in Free Practice
 
@@ -112,7 +126,7 @@ Select a mode before entering or switch with 1–4 at any time. Esc pauses comba
 
 Press **C** to toggle spell cooldowns and unlimited mobility charges for any wizard. Switching cooldowns off immediately refills spells without resetting the fight. Cast times, Roll and dummy attacks keep their usual timing. The setting persists across resets and only applies to Free Practice.
 
-Press **T** to cycle starts and **M** to change dummy behavior. The Battlemage uses the experimental courtyard above. The Pyromancer and Stormcaller use the original training court with floating runes.
+Press **T** to cycle starts and **M** to change dummy behavior. The Architect and Battlemage use the experimental courtyard above. The Pyromancer and Stormcaller use the original training court with floating runes.
 
 **Attacking** is the default. The stationary dummy fires every 2 seconds. It locks onto your position when the warning rune appears, 600 ms before release. Move out of the line of fire, roll through the bolt or take cover. Each bolt travels at 17 m/s and deals 15 damage. You start with 100 HP. Press R to retry immediately, including after defeat.
 

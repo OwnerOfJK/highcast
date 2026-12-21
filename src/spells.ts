@@ -18,6 +18,7 @@ export const slam = {
   cooldown: Math.round(3 / step), missCooldown: Math.round(4.5 / step),
 }
 export const forceWave = { width: 4, height: 2, speed: 8, maxGap: 14, damage: 12, push: 4, cooldown: 3 }
+export const refraction = { speed: 18, damage: 18, cooldown: 2 }
 export const courtSlam = { ...slam, damage: 32, cooldown: Math.round(6 / step), missCooldown: Math.round(6 / step) }
 
 export const kits = {
@@ -36,7 +37,18 @@ export const kits = {
 }
 
 export const courtKit = { ...kits.Battlemage, primary: 'Force Wave', attack: forceWave, tactical: '' }
+export const architectKit = {
+  primary: 'Refraction', signature: 'Manifest', tactical: '', mobility: 'Shatter',
+  attack: refraction, color: 0xffda8c,
+}
 export type Mage = keyof typeof kits
+export type Wizard = Mage | 'Architect'
+
+export function playerKit(mage: Wizard, court: boolean) {
+  if (mage === 'Architect') return architectKit
+  return court ? courtKit : kits[mage]
+}
+
 export type Aim = { eye: Vector; direction: Vector; yaw: number }
 export type Crush = { point: Vector; yaw: number; age: number }
 
