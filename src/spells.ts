@@ -6,8 +6,8 @@ export const slam = {
   radius: 3.5, damage: 32, push: 5, blockTicks: Math.round(0.15 / step),
   duration: Math.round(0.3 / step), cooldown: Math.round(6 / step),
 }
-export const forceWave = { width: 4, height: 2, speed: 8, maxGap: 14, damage: 12, push: 4, cooldown: 3 }
-export const refraction = { speed: 18, damage: 18, cooldown: 2 }
+export const forceWave = { width: 4, height: 2, speed: 8, maxGap: 14, damage: 12, push: 4, cooldown: 2 }
+export const refraction = { speed: 18, damage: 18, cooldown: 1.5 }
 
 export const kits = {
   Architect: { primary: 'Refraction', signature: 'Manifest', mobility: 'Shatter', attack: refraction, color: 0xffda8c },
