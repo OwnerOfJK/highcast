@@ -51,6 +51,8 @@ Mint brackets show when the opponent is in the wave’s path. It can still dodge
 
 **Right click · Ground Slam.** It deals 32 damage within 3.5 m, interrupts a rival’s windup and pushes the opponent up to 5 m. It blocks incoming projectiles for 150 ms. During any Propulsion it turns your flight straight down and triggers on the first floor or ledge you hit. If you’re already at ground level, you stop and Slam immediately, even halfway through an approach. Wait for the gold circle to hit a nearby opponent. This Comet costs one Propulsion charge and the full 6-second Slam cooldown, even on a miss. You can spend the other charge after landing.
 
+**Countering Shatter.** Watch for the red circle at the Architect’s wall. When **RMB · Interrupt** turns gold, Slam to catch the incoming Architect. If they enter the 3.5 m radius during Slam’s 150 ms guard, even on the impact frame, they take the normal 32 damage and knockback. The targeted wall disappears without exploding. Other walls and cover still block Slam.
+
 **Try it.** From the 13 m start, walk backwards for a second, stop and cast Force Wave. Give it a one-second head start, then tap Space twice to vault past the dummy. Right-click just after landing to Slam it into the incoming wave. Press T for the high balcony and try a midair Slam over the dummy when the cue turns gold. Press T again for a close start. R retries the current start.
 
 ## Architect

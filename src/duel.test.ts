@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
 import { castManifest, planManifest, shatterTarget } from './architect'
 import { duel, perch } from './arena'
-import { createCombat, queuePrimary, queueSlam, refillPracticeSpells, updateCombat } from './combat'
-import { simulate, step } from './movement'
+import { canCounterShatter, createCombat, queuePrimary, queueSlam, refillPracticeSpells, updateCombat } from './combat'
+import { settings, simulate, step } from './movement'
 import { divePoint, findFocus, propulsionTarget } from './propulsion'
 import { chest, kits, launchForceWave, refraction, slam, waveTargetDepth, type Wizard } from './spells'
 
@@ -76,6 +76,37 @@ it('commits to a warned rush and spends Slam on landing even if the player rolls
   expect(opponent.slamCooldown).toBe(slam.cooldown)
   expect(player.rollCooldown).toBeGreaterThan(0)
   expect(player.health).toBe(100)
+})
+
+it('counters Shatter through its own wall during the Slam guard, including the impact frame', () => {
+  const travel = Math.ceil(10 / (settings.burst * step))
+  for (const early of [slam.blockTicks - 1, 0]) {
+    const combat = createCombat('Attacking', duel, 'Battlemage', 'Architect', idle)
+    const { player, opponent, bot } = combat
+    castManifest(combat, opponent, { yaw: Math.PI, distance: 10 })
+    castManifest(combat, opponent, { yaw: Math.PI / 2, distance: 8 })
+    const [target, spare] = combat.walls
+    bot.cue = { spell: 'Shatter', point: target.point, remaining: 1, duration: 1 }
+    let interrupted = false
+    for (let tick = 1; tick <= travel; tick++) {
+      if (tick === travel - early) {
+        expect(canCounterShatter(combat)).toBe(true)
+        queueSlam(player)
+      }
+      simulate(player, idle)
+      updateCombat(combat)
+      if (combat.interrupted) interrupted = true
+    }
+    expect(interrupted).toBe(true)
+    expect(player.health).toBe(100)
+    expect(opponent.health).toBe(100 - slam.damage)
+    expect(opponent.velocity.z).toBeLessThan(0)
+    expect(opponent.shatter).toBeUndefined()
+    expect(opponent.shattered).toBeUndefined()
+    expect(opponent.charges).toBe(0)
+    expect(combat.walls).toEqual([spare])
+    expect(player.solids).not.toContain(target)
+  }
 })
 
 it('keeps walls independent in a mirror match, including charge limits and Shatter', () => {

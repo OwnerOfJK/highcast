@@ -1,7 +1,7 @@
 import { aimDistance, box, courtyard, duel, opponentBounds, type Arena, type Vector } from './arena'
-import { refract, shatter, updateWalls, type ManifestWall } from './architect'
+import { consumeWall, refract, shatter, updateWalls, type ManifestWall } from './architect'
 import { firstHit, inside } from './collision'
-import { along, cancelMotion, createPlayer, difference, followApproach, scaled, step, type Player } from './movement'
+import { advanceDash, along, cancelMotion, createPlayer, difference, followApproach, scaled, settings, step, type Player } from './movement'
 import { recordRangedHit } from './duel'
 import { createBot, updateOpponent } from './opponents'
 import { advanceProjectiles, type Projectile } from './projectiles'
@@ -21,7 +21,7 @@ function createFighter<R extends Wizard | 'Dummy'>(arena: Arena, start: Vector, 
     role, hostile, health: maxHealth, hitFlash: 0,
     cooldown: 0, primaryAge: Infinity, buffered: 0,
     slamCooldown: 0, pendingSlam: false,
-    shockwave: undefined as { point: Vector; age: number } | undefined,
+    shockwave: undefined as { point: Vector; age: number; hit: boolean } | undefined,
     shattered: undefined as { wall: ManifestWall; age: number } | undefined,
   }
 }
@@ -99,25 +99,51 @@ export function withinWave(center: Vector, actor: Player, radius: number) {
   if (actor.invulnerable) return false
   const { x, y, z } = difference(center, actor.position)
   if (Math.abs(y) > 0.5 || Math.hypot(x, z) > radius + 1e-8) return false
-  return !firstHit({ ...center, y: center.y + 0.1 }, { x, y: 0, z }, actor.solids)
+  const solids = actor.shatter ? actor.solids.filter(box => box !== actor.shatter) : actor.solids
+  return !firstHit({ ...center, y: center.y + 0.1 }, { x, y: 0, z }, solids)
 }
 
-function updateSlam(combat: Combat, caster: Fighter, target: Fighter, yaw: number) {
+export function canCounterShatter({ player, opponent }: Combat) {
+  if (player.role !== 'Battlemage' || !player.grounded || player.slamCooldown || !opponent.shatter) return false
+  const incoming = {
+    ...opponent, position: { ...opponent.position }, velocity: { ...opponent.velocity }, path: [...opponent.path],
+  }
+  for (let i = 0; i < slam.blockTicks && incoming.path.length; i++) {
+    advanceDash(incoming, settings.burst)
+    if (!incoming.shatter) return false
+    if (withinWave(player.position, incoming, slam.radius)) return true
+  }
+  return false
+}
+
+function releaseSlam(caster: Fighter) {
   if (!caster.pendingSlam || caster.slamCooldown) return
   if (caster.path.length && !caster.diving) dive(caster)
   if (!caster.grounded) return
   caster.pendingSlam = false
   caster.slamCooldown = slam.cooldown
-  caster.shockwave = { point: { ...caster.position }, age: 0 }
-  if (!withinWave(caster.position, target, slam.radius)) return
-  if (target.hostile && (combat.bot.cue || combat.bot.slamOnArrival)) {
+  caster.shockwave = { point: { ...caster.position }, age: 0, hit: false }
+}
+
+function updateSlam(combat: Combat, caster: Fighter, target: Fighter, yaw: number) {
+  releaseSlam(caster)
+  const wave = caster.shockwave
+  if (!wave || wave.hit || wave.age >= slam.blockTicks) return
+  if (wave.age > 0 && !target.shatter) return
+  if (!withinWave(wave.point, target, slam.radius)) return
+  wave.hit = true
+  const windup = target.hostile && (combat.bot.cue || combat.bot.slamOnArrival)
+  if (target.shatter || windup) {
     combat.interrupted = true
-    combat.bot.cue = undefined
-    combat.bot.slamOnArrival = false
-    combat.bot.wait = Math.round((target.role === 'Dummy' ? 1.4 : 0.7) / step)
+    if (target.shatter) consumeWall(combat, target.shatter)
+    if (target.hostile) {
+      combat.bot.cue = undefined
+      combat.bot.slamOnArrival = false
+      combat.bot.wait = Math.round((target.role === 'Dummy' ? 1.4 : 0.7) / step)
+    }
   }
   damage(combat, target, slam.damage, kits.Battlemage.signature)
-  pushAway(target, caster.position, yaw, slam.push)
+  pushAway(target, wave.point, yaw, slam.push)
 }
 
 function resolveShatter(combat: Combat, caster: Fighter, target: Fighter) {
@@ -262,11 +288,11 @@ export function updateCombat(combat: Combat, aim?: Aim) {
   followApproach(opponent, player)
   if (action?.primary) queuePrimary(opponent)
   if (action?.slam) queueSlam(opponent)
+  updateSlam(combat, player, opponent, aim?.yaw ?? 0)
+  updateSlam(combat, opponent, player, action?.yaw ?? 0)
   updateWalls(combat)
   resolveShatter(combat, player, opponent)
   resolveShatter(combat, opponent, player)
-  updateSlam(combat, player, opponent, aim?.yaw ?? 0)
-  updateSlam(combat, opponent, player, action?.yaw ?? 0)
   advanceBolts(combat)
   if (combat.forceWaves.length) advanceForceWaves(combat)
   castPrimary(combat, player, opponent, aim)

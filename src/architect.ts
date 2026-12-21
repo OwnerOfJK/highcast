@@ -128,6 +128,11 @@ export function shatterTarget(player: Fighter, walls: ManifestWall[], { eye, dir
   return best
 }
 
+export function consumeWall(combat: Combat, wall: ManifestWall) {
+  combat.walls = combat.walls.filter(active => active !== wall)
+  syncBarriers(combat)
+}
+
 export function updateWalls(combat: Combat) {
   for (const actor of [combat.player, combat.opponent]) {
     if (actor.shattered && ++actor.shattered.age * step >= shatter.duration) actor.shattered = undefined

@@ -3,7 +3,7 @@ import { arenas, courtyard, courtStarts, duel, type Arena, type Vector } from '.
 import { beginMove, rechargeTicks, rollTicks, settings, simulate, step, type Mobility, type Player } from './movement'
 import { castManifest, manifest, shatterTarget } from './architect'
 import { findFocus, propulsion, propulsionTarget, type Focus } from './propulsion'
-import { createCombat, damageFlashDuration, maxHealth, queuePrimary, queueSlam, refillPracticeSpells, updateCombat, type Mode } from './combat'
+import { canCounterShatter, createCombat, damageFlashDuration, maxHealth, queuePrimary, queueSlam, refillPracticeSpells, updateCombat, type Mode } from './combat'
 import { createView } from './scene'
 import { setupRoster } from './selection'
 import { launchForceWave, slam, waveTargetDepth, type Aim } from './spells'
@@ -325,16 +325,18 @@ function updateHud(aim: ReturnType<typeof view.render>) {
   crosshair.classList.toggle('opponent', kind === 'opponent' || kind === 'vault' || kind === 'shatter')
   const wave = player.role === 'Battlemage' && !player.cooldown && launchForceWave(player, aim, combat.opponent)
   crosshair.classList.toggle('wave', !!wave && waveTargetDepth(wave, combat.opponent) !== undefined)
+  const counter = canCounterShatter(combat)
   let cue = ''
   if (player.role === 'Architect') {
     if (player.shatter) cue = 'Shattering'
     else if (target) cue = 'Space · ' + routeLabel(target)
     else if (aim.manifest && !aim.manifest.valid) cue = 'Placement blocked'
   } else if (player.diving) cue = 'Comet'
+  else if (counter) cue = 'RMB · Interrupt'
   else if (aim.inReach) cue = 'RMB · Slam now'
   else if (player.path.length && !player.slamCooldown && !aim.slamAtFeet) cue = 'RMB · Dive'
   else if (target) cue = 'Space · ' + routeLabel(target)
-  spellCue.classList.toggle('ready', aim.inReach && !player.diving)
+  spellCue.classList.toggle('ready', counter || (aim.inReach && !player.diving))
   spellCue.hidden = !playing || !!combat.result || !cue
   if (spellCue.textContent !== cue) spellCue.textContent = cue
 
