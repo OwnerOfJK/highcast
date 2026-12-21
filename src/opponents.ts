@@ -1,7 +1,7 @@
 import { courtyard, perch, type Vector } from './arena'
 import { castManifest, planManifest, shatter, shatterTarget } from './architect'
-import { firstHit } from './collision'
 import type { Combat, Fighter } from './combat'
+import { createDuelist, defend, footwork, launched, observe, predict, reposition, shouldVault, type Sight } from './duel'
 import { advanceDash, along, difference, landingPath, movePushed, opponentSupport, scaled, settings, simulate, step, type Mobility } from './movement'
 import { propulsionTarget } from './propulsion'
 import { chest, forceWave, refraction, slam, type Aim } from './spells'
@@ -19,11 +19,12 @@ const recovery = 0.14
 type Spell = 'Bolt' | 'Refraction' | 'Manifest' | 'Shatter' | 'Force Wave' | 'Propulsion' | 'Ground Slam'
 type Cue = { spell: Spell; point: Vector; duration: number; remaining: number }
 
-export function createBot(dueling: boolean) {
+export function createBot(dueling: boolean, start: Vector) {
   return {
+    ...createDuelist(start),
     wait: Math.round((dueling ? 0.45 : 1.4) / step),
     cue: undefined as Cue | undefined,
-    shots: 0, waypoint: 0, side: 1,
+    shots: 0, waypoint: 0,
   }
 }
 
@@ -68,15 +69,15 @@ function aimAt(actor: Fighter, point: Vector): Aim {
   return { eye, yaw, direction: distance > 0 ? scaled(delta, 1 / distance) : { x: 0, y: 0, z: -1 } }
 }
 
-function rush({ opponent, player, arena }: Combat, yaw: number, visible: boolean) {
+function rush({ opponent, bot, arena }: Combat, { yaw, visible }: Sight) {
   const input = { forward: 1, side: 0, yaw }
   if (visible) {
-    const approach = propulsionTarget(opponent, 'opponent', player.position, input)
+    const approach = propulsionTarget(opponent, 'opponent', bot.lastSeen, input)
     if (approach) return approach
   }
-  if (!player.grounded || player.position.y <= opponent.position.y) return
-  const support = opponentSupport(player.position, arena)
-  if (support) return propulsionTarget(opponent, support, player.position, input)
+  if (bot.lastSeen.y <= opponent.position.y) return
+  const support = opponentSupport(bot.lastSeen, arena)
+  if (support) return propulsionTarget(opponent, support, bot.lastSeen, input)
 }
 
 function wallAim(actor: Fighter, point: Vector) {
@@ -84,14 +85,8 @@ function wallAim(actor: Fighter, point: Vector) {
   return { yaw: Math.atan2(-x, -z), distance: Math.hypot(x, z) }
 }
 
-function predict(player: Fighter, target: Vector, seconds: number) {
-  if (!player.grounded || player.pushRemaining || player.rollRemaining) seconds = Math.min(seconds, 0.1)
-  const travel = scaled(player.velocity, seconds)
-  const block = firstHit(player.position, travel, player.obstacles)
-  return along(target, travel, block?.time ?? 1)
-}
-
-function leadShot({ player, opponent }: Combat, target: Vector, windup: number) {
+function leadShot(combat: Combat, target: Vector, windup: number) {
+  const { opponent } = combat
   const wave = opponent.role === 'Battlemage'
   const speed = wave ? forceWave.speed : refraction.speed
   const origin = chest(opponent.position)
@@ -99,20 +94,28 @@ function leadShot({ player, opponent }: Combat, target: Vector, windup: number) 
   for (let i = 0; i < 3; i++) {
     const { x, y, z } = difference(origin, point)
     const flight = Math.hypot(x, y, z) / speed
-    point = predict(player, target, windup + Math.min(flight, wave ? 0.95 : 1.55))
+    point = predict(combat, target, windup + Math.min(flight, wave ? 0.95 : 1.55))
   }
   return point
 }
 
-function chooseSpell(combat: Combat, distance: number, forward: Vector, visible: boolean, yaw: number, target: Vector) {
+function chooseSpell(combat: Combat, sight: Sight) {
+  const { distance, forward, focused, target } = sight
   const { bot, player, opponent, walls } = combat
   if (opponent.role === 'Battlemage') {
-    if (!opponent.slamCooldown && Math.abs(player.position.y - opponent.position.y) <= 0.5 && distance <= slam.radius && visible) {
+    if (focused && !opponent.slamCooldown && Math.abs(player.position.y - opponent.position.y) <= 0.5 && distance <= slam.radius) {
       warn(bot, 'Ground Slam', { ...player.position }, 0.23)
-    } else if (visible && !opponent.cooldown && distance <= settings.opponentRange) {
+    } else if (focused && !opponent.cooldown && distance <= settings.opponentRange) {
       warn(bot, 'Force Wave', leadShot(combat, target, castWindup), castWindup)
-    } else if (opponent.charges && opponent.slamCooldown * step < 1 && rush(combat, yaw, visible)) {
-      warn(bot, 'Propulsion', { ...player.position }, 0.24)
+    } else if (opponent.charges && !bot.moveIn && (focused || bot.sight < 0) &&
+      (distance > slam.radius || bot.lastSeen.y > opponent.position.y)) {
+      const route = rush(combat, sight)
+      if (route && (route.kind === 'platform' || opponent.slamCooldown * step < 1 || distance > forceWave.maxGap)) {
+        warn(bot, 'Propulsion', route.path.at(-1)!, 0.24)
+        const expected = predict(combat, player.position, settings.opponentRange / settings.burst)
+        const { x, y, z } = difference(opponent.position, expected)
+        bot.slamOnArrival = route.kind === 'opponent' && !opponent.slamCooldown && Math.hypot(x, y, z) <= settings.opponentRange + slam.radius
+      }
     }
     return
   }
@@ -120,59 +123,44 @@ function chooseSpell(combat: Combat, distance: number, forward: Vector, visible:
   for (const wall of walls) {
     if (!wall.hostile) continue
     const travel = Math.hypot(wall.point.x - opponent.position.x, wall.point.z - opponent.position.z) / settings.burst
-    const predicted = predict(player, player.position, shatterWindup + travel)
+    const predicted = predict(combat, player.position, shatterWindup + travel)
     const { x, y, z } = difference(wall.point, predicted)
     if (Math.hypot(x, y, z) > shatter.radius) continue
     if (shatterTarget(opponent, walls, aimAt(opponent, chest(wall.point)))?.wall !== wall) continue
     warn(bot, 'Shatter', wall.point, shatterWindup)
     return
   }
-  if (visible && !opponent.cooldown) {
+  if (focused && !opponent.cooldown) {
     warn(bot, 'Refraction', leadShot(combat, target, castWindup), castWindup)
   } else if (opponent.charges && distance < 29) {
-    const elevated = player.position.y > opponent.position.y && player.grounded
+    const elevated = bot.lastSeen.y > opponent.position.y
     const arrival = castWindup + recovery + shatterWindup + distance / settings.burst
-    const landing = predict(player, player.position, arrival)
+    const landing = predict(combat, player.position, arrival)
     const point = along(landing, forward, elevated ? -2.2 : 1.4)
     const preview = planManifest(combat, opponent, wallAim(opponent, point))
-    if (preview.valid && (visible || (elevated && preview.wall.point.y === player.position.y))) {
+    if (preview.valid && (focused || (elevated && preview.wall.point.y === bot.lastSeen.y))) {
       warn(bot, 'Manifest', point, castWindup)
     }
   }
 }
 
-function incoming({ opponent, bolts, forceWaves }: Combat) {
-  const target = chest(opponent.position)
-  function close(point: Vector, reach: number) {
-    const { x, y, z } = difference(point, target)
-    return Math.hypot(x, y, z) < reach
-  }
-  return bolts.some(shot => !shot.hostile && close(along(shot.position, shot.velocity, 0.16), 0.8)) ||
-    forceWaves.some(wave => !wave.hostile && close(along(wave.origin, wave.direction, wave.distance + 1.4), 1.2))
-}
-
 export function updateOpponent(combat: Combat) {
-  const { opponent, bot, player } = combat
+  const { opponent, bot } = combat
   if (opponent.role === 'Dummy') {
     updateDummy(combat)
     return
   }
-  const { x, z } = difference(opponent.position, player.position)
-  const distance = Math.hypot(x, z)
-  const yaw = Math.atan2(-x, -z)
-  const forward = { x: -Math.sin(yaw), y: 0, z: -Math.cos(yaw) }
-  const side = { x: -forward.z * bot.side, y: 0, z: forward.x * bot.side }
-  const eye = chest(opponent.position)
-  const target = chest(player.position)
-  const above = player.position.y > opponent.position.y
-  if (above && firstHit(eye, difference(eye, target), opponent.solids)) target.y = player.position.y + 2
-  const visible = !firstHit(eye, difference(eye, target), opponent.solids)
+
+  const sight = observe(combat)
+  const { distance, forward, side, yaw, visible, focused, target } = sight
   const ready = opponent.grounded && !opponent.pushRemaining && !opponent.rollRemaining
+  const brawler = opponent.role === 'Battlemage'
   let launch: Mobility | undefined
   let primary: Aim | undefined
   let slamNow = false
   let roll: Vector | undefined
   if (bot.wait > 0) bot.wait--
+  if (opponent.pushRemaining) bot.slamOnArrival = false
   if (bot.cue) {
     const { spell, remaining } = bot.cue
     if (visible && remaining * step > 0.12 && (spell === 'Force Wave' || spell === 'Refraction')) {
@@ -186,35 +174,43 @@ export function updateOpponent(combat: Combat) {
       if (spell === 'Manifest') castManifest(combat, opponent, wallAim(opponent, point))
       if (spell === 'Shatter') launch = shatterTarget(opponent, combat.walls, aimAt(opponent, chest(point)))
       if (spell === 'Ground Slam') slamNow = true
-      if (spell === 'Propulsion') launch = rush(combat, yaw, visible)
-      if (launch || slamNow) bot.side *= -1
+      if (spell === 'Propulsion') {
+        launch = rush(combat, sight)
+        bot.slamOnArrival = bot.slamOnArrival && launch?.kind === 'opponent'
+      }
     }
-  } else if (ready && !bot.wait) {
-    chooseSpell(combat, distance, forward, visible, yaw, target)
+  } else if (shouldVault(combat)) {
+    launch = rush(combat, sight)
+  } else if (ready && !bot.wait && !bot.slamOnArrival) {
+    if (bot.flankAt && bot.elapsed >= bot.flankAt) {
+      bot.flankAt = 0
+      if (focused && distance > slam.radius) {
+        if (brawler && opponent.charges) launch = reposition(combat, true)
+        if (!launch && !opponent.rollCooldown) roll = side
+      }
+    }
+    if (!launch && !roll) chooseSpell(combat, sight)
+    const seek = bot.sight < -0.5 / step || distance > settings.opponentRange
+    if (!launch && !roll && brawler && opponent.charges && !bot.cue && !bot.moveIn && seek) {
+      launch = reposition(combat, false)
+    }
   }
 
-  const brawler = opponent.role === 'Battlemage'
-  if (ready && !launch && !slamNow && !opponent.rollCooldown) {
-    if (incoming(combat)) roll = side
-    else if (brawler && !opponent.slamCooldown && visible && !opponent.charges &&
+  if (ready && !launch && !roll && !slamNow && !bot.slamOnArrival) {
+    const defense = defend(combat, sight)
+    if (defense?.slam) slamNow = true
+    else if (defense?.roll) roll = defense.roll
+    else if (brawler && !opponent.rollCooldown && !opponent.slamCooldown && focused && !opponent.charges &&
       distance > slam.radius && distance < slam.radius + 1.75) {
       roll = forward
     }
   }
-  const retreatSpeed = player.velocity.x * forward.x + player.velocity.z * forward.z
-  let range = brawler ? 1.6 : 12
-  if (above) range = 19
-  else if (brawler && retreatSpeed > 3) range = 0
-  const speed = visible ? 1 : 0.55
-  const forwardSpeed = visible || above ? Math.max(-speed, Math.min(speed, (distance - range) / 3)) : speed
-  const strafe = visible && brawler ? 0.36 : 0.78
-  const sideSpeed = Math.min(strafe, Math.sqrt(1 - forwardSpeed ** 2))
-  let walk = along(scaled(forward, forwardSpeed), side, sideSpeed)
-  if (!visible && opponent.position.y > player.position.y && opponent.grounded) {
-    const { x, z } = opponent.position
-    walk = scaled({ x, y: 0, z }, -1 / Math.max(1, Math.hypot(x, z)))
+  if (launch) launched(combat, launch)
+  simulate(opponent, footwork(combat, sight), launch, roll)
+  if (bot.slamOnArrival && !bot.cue && opponent.grounded) {
+    bot.slamOnArrival = false
+    slamNow = true
   }
-  simulate(opponent, walk, launch, roll)
   if (ready && !bot.cue && Math.hypot(opponent.velocity.x, opponent.velocity.z) < 0.2) bot.side *= -1
   return { primary, slam: slamNow, yaw }
 }

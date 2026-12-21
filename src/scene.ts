@@ -3,7 +3,7 @@ import { arenas, courtyard, duel, type Arena, type Vector } from './arena'
 import { block, gold, mesh, mint, ring } from './shapes'
 import { buildCourtyard, buildDuelHall } from './architecture'
 import { kits, slam, type Aim, type Wizard } from './spells'
-import { planManifest } from './architect'
+import { planManifest, shatter } from './architect'
 import { manifestEffects } from './manifestEffects'
 import { fistMagic, spellEffects, staffMagic, warningSeal } from './magic'
 import { rollTicks, step, type Mobility } from './movement'
@@ -182,7 +182,7 @@ function buildTarget(scene: THREE.Scene, dummy: boolean) {
     if (!body.visible) return
     for (const [name, hat] of hats) hat.visible = name === enemy.role
     body.position.copy(enemy.position)
-    const aim = bot.cue?.point ?? player.position
+    const aim = bot.cue?.point ?? (dummy ? player.position : bot.lastSeen)
     body.rotation.y = Math.atan2(aim.x - body.position.x, aim.z - body.position.z)
     const roll = enemy.rollRemaining / rollTicks
     model.scale.y = 1 - 0.32 * Math.sin(Math.PI * roll)
@@ -265,6 +265,7 @@ export function createView(canvas: HTMLCanvasElement) {
   diamond.material.depthWrite = false
   diamond.renderOrder = 1
   const drop = ring(scene, slam.radius, 0.08, gold, 0)
+  const danger = ring(scene, 1, 0.03, 0xff4b37, 0)
 
   const options = { distance: 4.1, fov: 70, wallGuides: true }
   function resize() {
@@ -341,12 +342,21 @@ export function createView(canvas: HTMLCanvasElement) {
       drop.position.set(impact.x, impact.y + 0.06, impact.z)
       drop.material.color.setHex(inReach ? gold : 0xb5b0d7)
     }
+    const { bot, opponent } = combat
+    const shatterPoint = bot.cue?.spell === 'Shatter' ? bot.cue.point : opponent.shatter?.point
+    const slamPoint = bot.slamOnArrival ? bot.cue?.point ?? opponent.path.at(-1) : undefined
+    const dangerPoint = shatterPoint ?? slamPoint ?? (bot.cue?.spell === 'Ground Slam' ? opponent.position : undefined)
+    danger.visible = !!dangerPoint
+    if (dangerPoint) {
+      danger.scale.setScalar(shatterPoint ? shatter.radius : slam.radius)
+      danger.position.copy(dangerPoint).y += 0.05
+    }
     models[player.role].cast(strike, combat)
     drawDummy(combat, camera)
     drawRival(combat, camera)
     drawSpells(combat)
     renderer.render(scene, camera)
-    return { ...ray, target, inReach, manifest }
+    return { ...ray, target, inReach, manifest, slamAtFeet: impact?.y === player.position.y }
   }
 
   function aim(position: Vector, yaw: number, pitch: number, walls: Combat['walls']) {

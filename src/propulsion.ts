@@ -1,6 +1,6 @@
 import { perch, type Box, type Vector } from './arena'
 import { firstHit } from './collision'
-import { along, approachOpponent, difference, landingPath, settings, vault, type BurstTarget, type LedgeDirection, type Player } from './movement'
+import { approachOpponent, difference, finishDash, landingPath, settings, vault, type BurstTarget, type LedgeDirection, type Player } from './movement'
 import type { Aim } from './spells'
 
 export type Focus = 'opponent' | Box
@@ -54,23 +54,6 @@ function clearPath(player: Player, path: Vector[]) {
   return true
 }
 
-function liftApproach(player: Player, path: Vector[]) {
-  const start = player.position
-  const end = path[0]
-  if (path.length > 1 || start.y !== end.y) return path
-  const delta = difference(start, end)
-  const height = Math.min(2.6, Math.hypot(delta.x, delta.z) * 0.2)
-  const arc: Vector[] = []
-  for (let i = 1; i < 12; i++) {
-    const t = i / 12
-    const point = along(start, delta, t)
-    point.y += 4 * height * t * (1 - t)
-    arc.push(point)
-  }
-  arc.push(end)
-  return clearPath(player, arc) ? arc : path
-}
-
 function ledgeRoute(player: Player, end: Vector, side?: LedgeDirection): BurstTarget | undefined {
   const current = player.path.at(-1)
   if (current && end.x === current.x && end.y === current.y && end.z === current.z) return
@@ -118,7 +101,7 @@ export function propulsionTarget(player: Player, focus: Focus | undefined, oppon
   if (player.approach) return clearPath(player, player.path) ? vault(player) : undefined
   if (!focus) return
   const path = approachOpponent(player, opponent)
-  if (path) return { kind: 'opponent', opponent, path: liftApproach(player, path) }
+  if (path) return { kind: 'opponent', opponent, path }
 }
 
 export function divePoint(player: Player) {
@@ -130,6 +113,7 @@ export function divePoint(player: Player) {
 export function dive(player: Player) {
   const end = divePoint(player)
   if (!end) return
+  if (end.y === player.position.y) return finishDash(player)
   player.approach = undefined
   player.path = [end]
   player.diving = true

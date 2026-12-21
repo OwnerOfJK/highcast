@@ -33,9 +33,11 @@ Choose either wizard in the courtyard. **T** cycles between the 13 m start, high
 
 Choose your wizard and opponent independently, including mirror matches. Fight in a 90 m circular hall with four blocks of cover, eight wall galleries and an open centre. The rival uses the same three spells, charges and cooldowns. Watch the red diamonds for remaining charges and the warning for the next cast. The first wizard to reach zero HP loses. A simultaneous knockout is a draw.
 
+The rival leads sustained strafes, changes angles under repeated fire and can roll away from a long, visible rush. Draw out the roll to open a three-second window for pursuit. A red circle marks the expected impact of Ground Slam or Shatter. A Battlemage can follow a Force Wave with Propulsion, vault past you and Slam on landing. An Architect can place a wall ahead of your escape and Shatter it.
+
 ## Battlemage
 
-**Space · Propulsion.** Look roughly toward an opponent within 26 m or a ledge anywhere in the arena. Gold marks a combat destination and mint marks a ledge. Fly at 24 m/s with free camera control. The destination stays fixed if the opponent moves. A blocked route costs nothing. Architect walls block flight and cannot be targeted or used as landing surfaces.
+**Space · Propulsion.** Look roughly toward an opponent within 26 m or a ledge anywhere in the arena. Gold marks a combat destination and mint marks a ledge. Fly at 24 m/s with free camera control. An opponent lock flies straight and follows ordinary steps for up to 26 m of travel. A roll, dash, knockback or drop breaks tracking and leaves you headed for the last destination. A route blocked before launch costs nothing. Architect walls block flight and cannot be targeted or used as landing surfaces.
 
 | Input | Movement |
 | --- | --- |
@@ -47,7 +49,7 @@ Choose your wizard and opponent independently, including mirror matches. Fight i
 
 Mint brackets show when the opponent is in the wave’s path. It can still dodge. A hit deals 12 damage and pushes the opponent 4 m in the direction you cast, even if you’ve moved behind it. The cooldown is 3 seconds.
 
-**Right click · Ground Slam.** It deals 32 damage within 3.5 m, interrupts a rival’s windup and pushes the opponent up to 5 m. It blocks incoming projectiles for 150 ms. During Propulsion it turns your flight straight down and triggers on the first floor or ledge you hit. This Comet costs one Propulsion charge and the full 6-second Slam cooldown, even on a miss. You can spend the other charge after landing.
+**Right click · Ground Slam.** It deals 32 damage within 3.5 m, interrupts a rival’s windup and pushes the opponent up to 5 m. It blocks incoming projectiles for 150 ms. During any Propulsion it turns your flight straight down and triggers on the first floor or ledge you hit. If you’re already at ground level, you stop and Slam immediately, even halfway through an approach. Wait for the gold circle to hit a nearby opponent. This Comet costs one Propulsion charge and the full 6-second Slam cooldown, even on a miss. You can spend the other charge after landing.
 
 **Try it.** From the 13 m start, walk backwards for a second, stop and cast Force Wave. Give it a one-second head start, then tap Space twice to vault past the dummy. Right-click just after landing to Slam it into the incoming wave. Press T for the high balcony and try a midair Slam over the dummy when the cue turns gold. Press T again for a close start. R retries the current start.
 

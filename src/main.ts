@@ -289,12 +289,12 @@ function showRound(ledge?: Vector) {
   const source = cue.spell === 'Shatter' ? cue.point : opponent.position
   warning.style.setProperty('--progress', String(1 - cue.remaining / cue.duration))
   warning.querySelector('em')!.style.rotate = directionTo(source) + 'rad'
-  const label = cue.spell === 'Bolt' ? 'Incoming bolt' : cue.spell
+  const label = bot.slamOnArrival ? 'Propulsion + Slam' : cue.spell === 'Bolt' ? 'Incoming bolt' : cue.spell
   const text = warning.querySelector('span')!
   if (text.textContent !== label) text.textContent = label
 }
 
-function signatureLabel() {
+function signatureLabel(slamAtFeet: boolean) {
   if (player.role === 'Architect') {
     if (!player.charges) return cooldownLabel(rechargeTicks - player.recharge)
     return combat.walls.filter(wall => !wall.hostile).length === 2 ? 'Replace oldest' : 'Ready'
@@ -303,7 +303,7 @@ function signatureLabel() {
   if (player.diving) return 'Diving'
   if (player.pendingSlam) return 'Armed'
   if (player.slamCooldown) return cooldownLabel(player.slamCooldown)
-  if (player.path.length) return 'Comet'
+  if (player.path.length) return slamAtFeet ? 'Ready' : 'Comet'
   return player.grounded ? 'Ready' : 'On landing'
 }
 
@@ -331,7 +331,8 @@ function updateHud(aim: ReturnType<typeof view.render>) {
     else if (target) cue = 'Space · ' + routeLabel(target)
     else if (aim.manifest && !aim.manifest.valid) cue = 'Placement blocked'
   } else if (player.diving) cue = 'Comet'
-  else if (player.path.length && !player.slamCooldown) cue = aim.inReach ? 'RMB · Slam now' : 'RMB · Dive'
+  else if (aim.inReach) cue = 'RMB · Slam now'
+  else if (player.path.length && !player.slamCooldown && !aim.slamAtFeet) cue = 'RMB · Dive'
   else if (target) cue = 'Space · ' + routeLabel(target)
   spellCue.classList.toggle('ready', aim.inReach && !player.diving)
   spellCue.hidden = !playing || !!combat.result || !cue
@@ -340,7 +341,7 @@ function updateHud(aim: ReturnType<typeof view.render>) {
   crosshair.classList.toggle('hit', combat.opponent.hitFlash > 0)
   const primary = player.buffered ? 'Queued' : player.cooldown ? cooldownLabel(player.cooldown) : 'Ready'
   if (primaryStatus.textContent !== primary) primaryStatus.textContent = primary
-  const signature = signatureLabel()
+  const signature = signatureLabel(aim.slamAtFeet)
   if (signatureStatus.textContent !== signature) signatureStatus.textContent = signature
   const count = combat.hits + (combat.hits === 1 ? ' hit' : ' hits')
   if (hits.textContent !== count) hits.textContent = count

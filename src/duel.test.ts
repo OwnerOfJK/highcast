@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest'
 import { castManifest, planManifest, shatterTarget } from './architect'
 import { duel, perch } from './arena'
-import { createCombat, queuePrimary, refillPracticeSpells, updateCombat } from './combat'
+import { createCombat, queuePrimary, queueSlam, refillPracticeSpells, updateCombat } from './combat'
 import { simulate, step } from './movement'
 import { divePoint, findFocus, propulsionTarget } from './propulsion'
-import { chest, kits, launchForceWave, refraction, waveTargetDepth, type Wizard } from './spells'
+import { chest, kits, launchForceWave, refraction, slam, waveTargetDepth, type Wizard } from './spells'
 
 const idle = { x: 0, y: 0, z: 0 }
 const matchups: [Wizard, Wizard][] = [
@@ -28,12 +28,54 @@ it.each(matchups)('plays %s against the complete %s kit with cooldowns enforced'
     updateCombat(combat)
     if (!opponent.primaryAge) seen.add(kits[rival].primary)
     if (opponent.shockwave) seen.add('Ground Slam')
-    if (opponent.approach) seen.add('Propulsion')
+    if (rival === 'Battlemage' && opponent.path.length) seen.add('Propulsion')
     if (combat.walls.some(wall => wall.hostile)) seen.add('Manifest')
     if (opponent.shattered) seen.add('Shatter')
   }
   expect(seen).toEqual(new Set([kits[rival].primary, kits[rival].signature, kits[rival].mobility]))
   expect(combat.result).toBe('Defeated')
+})
+
+it('lets a short rush connect and spends a ready roll against a longer approach', () => {
+  for (const rival of ['Architect', 'Battlemage'] as const) {
+    for (const distance of [10, 24]) {
+      const combat = createCombat('Attacking', duel, 'Battlemage', rival)
+      const { player, opponent } = combat
+      player.position.z = opponent.position.z + distance
+      const input = { forward: 1, side: 0, yaw: 0 }
+      const lock = propulsionTarget(player, 'opponent', opponent.position, input)
+      simulate(player, idle, lock)
+      updateCombat(combat)
+      for (let i = 0; player.path.length && i < 2 / step; i++) {
+        simulate(player, idle)
+        updateCombat(combat)
+      }
+      expect(player.grounded).toBe(true)
+      expect(player.charges).toBe(1)
+      expect(opponent.rollCooldown > 0).toBe(distance === 24)
+      queueSlam(player)
+      updateCombat(combat)
+      expect(opponent.health).toBe(distance === 10 ? 100 - slam.damage : 100)
+    }
+  }
+})
+
+it('commits to a warned rush and spends Slam on landing even if the player rolls clear', () => {
+  const combat = createCombat('Attacking', duel, 'Battlemage', 'Battlemage')
+  const { player, opponent, bot } = combat
+  let warned = false
+  for (let i = 0; i < 4 / step && !opponent.shockwave; i++) {
+    if (bot.slamOnArrival && bot.cue?.spell === 'Propulsion') warned = true
+    const close = Math.hypot(player.position.x - opponent.position.x, player.position.z - opponent.position.z) < 5
+    simulate(player, idle, undefined, opponent.approach && close ? { ...idle, x: 1 } : undefined)
+    updateCombat(combat)
+  }
+  expect(warned).toBe(true)
+  expect(opponent.grounded).toBe(true)
+  expect(opponent.charges).toBe(1)
+  expect(opponent.slamCooldown).toBe(slam.cooldown)
+  expect(player.rollCooldown).toBeGreaterThan(0)
+  expect(player.health).toBe(100)
 })
 
 it('keeps walls independent in a mirror match, including charge limits and Shatter', () => {

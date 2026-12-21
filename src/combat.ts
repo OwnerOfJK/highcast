@@ -1,7 +1,8 @@
 import { aimDistance, box, courtyard, duel, opponentBounds, type Arena, type Vector } from './arena'
 import { refract, shatter, updateWalls, type ManifestWall } from './architect'
 import { firstHit, inside } from './collision'
-import { along, cancelMotion, createPlayer, difference, scaled, step, type Player } from './movement'
+import { along, cancelMotion, createPlayer, difference, followApproach, scaled, step, type Player } from './movement'
+import { recordRangedHit } from './duel'
 import { createBot, updateOpponent } from './opponents'
 import { advanceProjectiles, type Projectile } from './projectiles'
 import { dive } from './propulsion'
@@ -33,7 +34,7 @@ export function createCombat(mode: Mode = 'Attacking', arena = courtyard, mage: 
     mode, arena,
     player: createFighter(arena, start, mage, false),
     opponent: createFighter(arena, spawn, arena === duel ? rival : 'Dummy', true),
-    bot: createBot(arena === duel),
+    bot: createBot(arena === duel, start),
     walls: [] as ManifestWall[],
     bolts: [] as Projectile[],
     forceWaves: [] as ForceWave[],
@@ -75,6 +76,7 @@ function damage(combat: Combat, target: Fighter, amount: number, spell: string) 
   if (target.hostile) {
     combat.recentHits.unshift({ spell, damage: amount, age: 0 })
     combat.hits++
+    if (combat.arena === duel && spell === kits[combat.player.role].primary) recordRangedHit(combat.bot)
   }
 }
 
@@ -108,9 +110,10 @@ function updateSlam(combat: Combat, caster: Fighter, target: Fighter, yaw: numbe
   caster.slamCooldown = slam.cooldown
   caster.shockwave = { point: { ...caster.position }, age: 0 }
   if (!withinWave(caster.position, target, slam.radius)) return
-  if (target.hostile && combat.bot.cue) {
+  if (target.hostile && (combat.bot.cue || combat.bot.slamOnArrival)) {
     combat.interrupted = true
     combat.bot.cue = undefined
+    combat.bot.slamOnArrival = false
     combat.bot.wait = Math.round((target.role === 'Dummy' ? 1.4 : 0.7) / step)
   }
   damage(combat, target, slam.damage, kits.Battlemage.signature)
@@ -255,6 +258,8 @@ export function updateCombat(combat: Combat, aim?: Aim) {
   if (combat.clash && ++combat.clash.age * step >= impactDuration) combat.clash = undefined
 
   const action = updateOpponent(combat)
+  followApproach(player, opponent)
+  followApproach(opponent, player)
   if (action?.primary) queuePrimary(opponent)
   if (action?.slam) queueSlam(opponent)
   updateWalls(combat)

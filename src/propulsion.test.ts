@@ -61,15 +61,49 @@ it('skips a closer rear ledge on A and picks the nearest reachable rear ledge on
   expect(player.charges).toBe(0)
 })
 
-it('commits to an early dive on approach and pays both cooldowns on a miss', () => {
+it('closes a 10 m gap at dash speed without a jump and keeps pace with walking', () => {
+  const { player, enemy, aim, burst, advance } = court()
+  player.position.z = 10
+  aim.eye.z -= 3
+  burst()
+  advance(14)
+  expect(player.position.y).toBe(0)
+  expect(player.position.z).toBeCloseTo(7)
+  const retreat = { ...idle, z: -1 }
+  for (let i = 0; i < 50 && player.path.length; i++) {
+    simulate(enemy, retreat)
+    advance(1)
+  }
+  expect(player.grounded).toBe(true)
+  expect(player.position.z - enemy.position.z).toBeCloseTo(2.5, 0)
+  expect(player.charges).toBe(1)
+})
+
+it('stops following a roll and never reacquires the target during that approach', () => {
+  const { player, enemy, burst, advance } = court()
+  enemy.position.z = -9
+  burst()
+  advance(10)
+  const side = { ...idle, x: 1 }
+  for (let i = 0; i < 60; i++) {
+    simulate(enemy, side, undefined, i === 0 ? side : undefined)
+    advance(1)
+  }
+  advance(50)
+  expect(player.position).toEqual({ x: 0, y: 0, z: -6.5 })
+  expect(enemy.position.x).toBeGreaterThan(4)
+})
+
+it('commits to an early Slam on approach and pays both cooldowns on a miss', () => {
   const { player, combat, burst, advance } = court()
   burst()
   advance(30)
-  expect(player.position.y).toBeGreaterThan(2)
+  expect(player.position.y).toBe(0)
   queueSlam(player)
   advance(1)
   const { z } = player.position
-  advance(10)
+  expect(player.path).toHaveLength(0)
+  expect(player.grounded).toBe(true)
   expect(player.shockwave?.point).toEqual({ x: 0, y: 0, z })
   expect(combat.hits).toBe(0)
   expect(queueSlam(player)).toBe(false)

@@ -29,7 +29,7 @@ export function createPlayer({ x, y, z }: Vector, arena = courtyard, dummy = fal
     invulnerable: false,
     path: [] as Vector[],
     diving: false,
-    approach: undefined as Vector | undefined,
+    approach: undefined as { target: Vector; remaining: number } | undefined,
   }
 }
 
@@ -92,7 +92,7 @@ export function opponentSupport(position: Vector, arena: Arena) {
   if (support) return arena.solids[bounds.indexOf(support.box)]
 }
 
-export function approachOpponent(player: Player, opponent: Vector) {
+export function approachOpponent(player: Player, opponent: Vector, remaining = settings.opponentRange) {
   const { position: start, arena, solids, obstacles } = player
   const offset = difference(opponent, start)
   const horizontal = Math.hypot(offset.x, offset.z)
@@ -119,7 +119,7 @@ export function approachOpponent(player: Player, opponent: Vector) {
     if (overlaps) return
     const chest = { ...end, y: end.y + 1.1 }
     if (firstHit(chest, difference(end, opponent), solids)) return
-    return landingPath(start, end, obstacles, settings.opponentRange)
+    return landingPath(start, end, obstacles, remaining)
   }
 
   const heading = Math.atan2(offset.x, offset.z)
@@ -130,6 +130,26 @@ export function approachOpponent(player: Player, opponent: Vector) {
     const path = approach(heading + turn) ?? approach(heading - turn)
     if (path) return path
   }
+}
+
+export function followApproach(player: Player, opponent: Player) {
+  const lock = player.approach
+  if (!lock || lock.remaining <= 0) return
+  lock.remaining -= settings.burst * step
+  const movement = difference(lock.target, opponent.position)
+  if (opponent.rollRemaining || opponent.path.length || opponent.pushRemaining || !opponent.grounded ||
+      movement.y || length(movement) > settings.speed * step + 1e-8) {
+    lock.remaining = 0
+    return
+  }
+  if (!movement.x && !movement.z) return
+  const path = approachOpponent(player, opponent.position, lock.remaining)
+  if (!path) {
+    lock.remaining = 0
+    return
+  }
+  player.path = path
+  lock.target = { ...opponent.position }
 }
 
 export type LedgeDirection = 'left' | 'right' | 'back'
@@ -144,7 +164,7 @@ export function vault(player: Player): BurstTarget | undefined {
   const { approach, arena } = player
   const near = player.path.at(-1)
   if (!approach || !near) return
-  const across = difference(near, approach)
+  const across = difference(near, approach.target)
   const end = along(near, across, 2)
   if (!firstHit(end, down, arena.solids)) return
   const path = [...player.path]
@@ -186,12 +206,15 @@ export function advanceDash(player: Player, speed: number) {
     Object.assign(position, path.shift()!)
     remaining -= distance
   }
-  if (!path.length) {
-    player.approach = undefined
-    player.diving = false
-    velocity.x = velocity.y = velocity.z = 0
-    player.grounded = !!firstHit(position, down, player.arena.obstacles)
-  }
+  if (!path.length) finishDash(player)
+}
+
+export function finishDash(player: Player) {
+  player.path.length = 0
+  player.approach = undefined
+  player.diving = false
+  player.velocity.x = player.velocity.y = player.velocity.z = 0
+  player.grounded = !!firstHit(player.position, down, player.arena.obstacles)
 }
 
 export function cancelMotion(player: Player) {
@@ -210,7 +233,9 @@ export function beginMove(player: Player, action: Mobility) {
   else player.charges--
   player.grounded = false
   player.path = [...action.path]
-  if (action.kind === 'opponent') player.approach = { ...action.opponent }
+  if (action.kind === 'opponent') {
+    player.approach = { target: { ...action.opponent }, remaining: settings.opponentRange }
+  }
 }
 
 export function simulate(player: Player, walk: Vector, launch?: Mobility, roll?: Vector) {
