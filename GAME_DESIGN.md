@@ -47,7 +47,7 @@ The rival leads sustained strafes, changes angles under repeated fire and can ro
 
 **Left click · Force Wave.** It travels straight at 8 m/s and spans 4 m. The wave lasts as long as you stay within 14 m of its centre, including above or ahead of it. Standing still gives you 1.75 seconds. Walk or use Propulsion to keep it going for any distance. The wave dims near the limit and stops on cover or impact.
 
-Mint brackets show when the opponent is in the wave’s path. It can still dodge. A hit deals 12 damage and pushes the opponent 4 m in the direction you cast, even if you’ve moved behind it. The cooldown is 3 seconds.
+Mint brackets show when the opponent is in the wave’s path. It can still dodge. A hit deals 12 damage and pushes the opponent 4 m in the direction you cast, even if you’ve moved behind it. The cooldown is 2 seconds.
 
 **Right click · Ground Slam.** It deals 32 damage within 3.5 m, interrupts a rival’s windup and pushes the opponent up to 5 m. It blocks incoming projectiles for 150 ms. During any Propulsion it turns your flight straight down and triggers on the first floor or ledge you hit. If you’re already at ground level, you stop and Slam immediately, even halfway through an approach. Wait for the gold circle to hit a nearby opponent. This Comet costs one Propulsion charge and the full 6-second Slam cooldown, even on a miss. You can spend the other charge after landing.
 
@@ -63,7 +63,7 @@ The Architect builds temporary cover, turns a missed shot into two return paths 
 
 Each wall is 4 m wide and 3 m tall. It blocks movement, shots and Force Wave for 8 seconds. Your walls are mint and the rival’s are coral. The line along the top shows the time left. Each of the two charges takes 5 seconds to refill, one at a time. Building a third wall replaces your oldest available wall. A wall you are already dashing toward stays until impact.
 
-**Left click · Refraction.** Fire a projectile at 18 m/s for 18 damage. Hit one of your walls to reflect two shots back from opposite ends. You can build the wall after firing. The pair can hit a given target once and cannot split again. Recharges in 2 seconds.
+**Left click · Refraction.** Fire a projectile at 18 m/s for 18 damage. Hit one of your walls to reflect two shots back from opposite ends. You can build the wall after firing. The pair can hit a given target once and cannot split again. Recharges in 1.5 seconds.
 
 **Space · Shatter.** Look roughly toward your wall. A gold diamond marks the selected destination. A direct aim wins when two walls are close together. Dash to the wall to break it, dealing 30 damage within 4 m and pushing the opponent up to 5 m away. A blocked route costs nothing. Only the owner can Shatter a wall.
 
