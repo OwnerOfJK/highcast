@@ -8,12 +8,12 @@ const badges = {
 
 const tips = {
   Architect: ['Split off your wall', 'Look down to build closer', 'Tap just before impact', 'Dash into your wall'],
-  Battlemage: ['Push 4 m · Block one shot', 'Dive in flight', 'Tap just before impact', 'Aim near a rival or ledge'],
+  Battlemage: ['Three arcs · Block one shot', 'Dive in flight', 'Tap just before impact', 'Marked rival or ledge'],
 }
 
 const tactics = {
   Architect: 'Right-click to build at the two marks. Shoot your wall to split a spell or press Space to shatter it. Your walls last 8 s.',
-  Battlemage: 'Stay within 14 m of Force Wave. Press Space as it hits to chase. A/D + Space picks a side ledge. S + Space picks a rear ledge.',
+  Battlemage: 'Centre pushes away. Sides push inward. Damage marks a rival for 2.5 s. Press Space to chase the gold seal. A/D + Space picks a side ledge. S + Space goes back.',
 }
 
 export function setupRoster(onChange: () => void) {

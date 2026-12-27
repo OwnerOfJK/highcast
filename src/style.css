@@ -276,7 +276,7 @@ output { top: 18vh; left: 3vw; font: 13px/1.6 monospace; white-space: pre; }
   letter-spacing: 0.1em;
 }
 #spellCue.ready { color: #271a2d; background: var(--gold); }
-#crosshair.wave::before {
+#crosshair.scatter::before {
   content: '';
   position: absolute;
   inset: -10px -15px;

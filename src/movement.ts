@@ -5,6 +5,7 @@ import type { ManifestWall } from './architect'
 export const step = 1 / 120
 export const settings = { speed: 7, burst: 24, opponentRange: 26, gravity: 30, arrivalDistance: 2.5 }
 export const rechargeTicks = Math.round(5 / step)
+export const markTicks = Math.round(2.5 / step)
 export const rollTicks = Math.round(0.25 / step)
 const rollSpeed = 3.5 / (rollTicks * step)
 const invulnerableTicks = Math.round(0.15 / step)
@@ -23,6 +24,7 @@ export function createPlayer({ x, y, z }: Vector, arena = courtyard, dummy = fal
     grounded: true,
     charges: 2,
     recharge: 0,
+    mark: 0,
     rollRemaining: 0,
     rollCooldown: 0,
     rollDirection: { x: 0, y: 0, z: 0 },
@@ -61,7 +63,7 @@ export function landingPath(start: Vector, end: Vector, obstacles: Box[], maxDis
   const higher = start.y < end.y ? end : start
   const delta = difference(lower, higher)
   let hit = firstHit(lower, delta, obstacles)
-  if (!hit) return length(delta) <= maxDistance ? [end] : undefined
+  if (!hit) return length(delta) <= maxDistance + 1e-8 ? [end] : undefined
   if (hit.box.yaw !== undefined || hit.box.max.y > higher.y) return
   if (hit.axis === 'y') {
     const side = { ...hit.box, min: { ...hit.box.min, y: -2 } }
@@ -97,16 +99,17 @@ export function approachOpponent(player: Player, opponent: Vector, remaining = s
   const { position: start, arena, solids, obstacles } = player
   const offset = difference(opponent, start)
   const horizontal = Math.hypot(offset.x, offset.z)
-  if (!horizontal || length(offset) > settings.opponentRange) return
+  if (!horizontal) return
   const support = opponentSupport(opponent, arena)
   if (!support) return
   const elevated = arena.platforms.includes(support)
   if ((!elevated || start.y === opponent.y) && horizontal <= settings.arrivalDistance + 1e-8) return
   const { min, max } = support
+  const stopDistance = Math.max(settings.arrivalDistance, horizontal - remaining)
 
   function approach(angle: number) {
-    const x = opponent.x + Math.sin(angle) * settings.arrivalDistance
-    const z = opponent.z + Math.cos(angle) * settings.arrivalDistance
+    const x = opponent.x + Math.sin(angle) * stopDistance
+    const z = opponent.z + Math.cos(angle) * stopDistance
     const end = {
       x: clamp(x, min.x + radius, max.x - radius),
       y: opponent.y,
@@ -231,12 +234,14 @@ export function cancelMotion(player: Player) {
 
 export function beginMove(player: Player, action: Mobility) {
   if (player.diving || player.shatter || (action.kind !== 'shatter' && !player.charges)) return
+  if (action.kind === 'opponent' && !player.mark) return
   cancelMotion(player)
   if (action.kind === 'shatter') player.shatter = action.wall
   else player.charges--
   player.grounded = false
   player.path = [...action.path]
   if (action.kind === 'opponent') {
+    player.mark = 0
     player.approach = { target: { ...action.opponent }, remaining: settings.opponentRange }
   }
 }

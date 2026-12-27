@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest'
 import { courtyard } from './arena'
 import { createCombat, queuePrimary, queueSlam, reverse, updateCombat, type Mode } from './combat'
-import { rechargeTicks, simulate, type Mobility } from './movement'
+import { markTicks, rechargeTicks, simulate, type Mobility } from './movement'
 import { propulsionTarget } from './propulsion'
-import { chest, forceWave, refraction } from './spells'
+import { chest, refraction, scatter } from './spells'
 
 const idle = { x: 0, y: 0, z: 0 }
 
@@ -22,6 +22,7 @@ function practice(mode: Mode) {
 it('lets the Battlemage pursue the mobile dummy onto a ledge', () => {
   const { player, opponent, advance } = practice('Mobile')
   advance(630)
+  player.mark = markTicks
   const target = propulsionTarget(player, 'opponent', opponent.position, { forward: 1, side: 0, yaw: 0 })
   expect(target?.kind).toBe('opponent')
   simulate(player, idle, target)
@@ -42,27 +43,29 @@ it('can reverse an incoming bolt at the opponent burst distance', () => {
   updateCombat(combat)
   advance(40)
   expect(combat.opponent.health).toBe(85)
+  expect(player.mark).toBeGreaterThan(0)
   expect(player.health).toBe(100)
   expect(combat.bolts).toHaveLength(0)
 })
 
-it('blocks only the first crossing projectile and keeps Force Wave moving at full strength', () => {
+it('shares one block across the whole fan and keeps its damage and push', () => {
   const { combat, player, opponent, advance } = practice('Passive')
   queuePrimary(player)
   updateCombat(combat, { eye: chest(player.position), direction: { ...idle, z: -1 }, yaw: 0 })
   advance(60)
-  const shot = (z: number) => ({
+  const shot = (x: number, z: number) => ({
     kind: 'refraction' as const, hostile: true, age: 0,
-    position: { x: 0, y: 1.1, z }, velocity: { ...idle, z: refraction.speed },
+    position: { x, y: 1.1, z }, velocity: { ...idle, z: refraction.speed },
   })
-  const second = shot(8.82)
-  combat.bolts.push(second, shot(8.95))
+  const second = shot(0, 3.75)
+  combat.bolts.push(second, shot(-1.8, 4.05))
   advance(1)
   expect(combat.bolts).toEqual([second])
   expect(combat.clash?.kind).toBe('Blocked')
+  expect(player.mark).toBe(0)
   advance(140)
   expect(player.health).toBe(100 - refraction.damage)
-  expect(opponent.health).toBe(100 - forceWave.damage)
+  expect(opponent.health).toBe(100 - scatter.damage)
   expect(opponent.position.z).toBeLessThan(0)
 })
 

@@ -4,7 +4,7 @@ import { firstHit } from './collision'
 import type { Combat, Fighter } from './combat'
 import { along, difference, scaled, settings, step, type Mobility } from './movement'
 import { propulsionTarget } from './propulsion'
-import { chest, forceWave, slam, waveTargetDepth } from './spells'
+import { chest, scatter, scatterTarget, slam } from './spells'
 
 const ticks = (seconds: number) => Math.round(seconds / step)
 const reaction = 0.22
@@ -132,7 +132,7 @@ function threatenedByBolt(combat: Combat) {
 }
 
 export function defend(combat: Combat) {
-  const { opponent, player, forceWaves, bot } = combat
+  const { opponent, player, scatters, bot } = combat
   if (player.shatter && bot.burstSeen >= ticks(reaction)) {
     const wall = player.shatter.point
     const travel = difference(player.position, wall)
@@ -144,10 +144,10 @@ export function defend(combat: Combat) {
   if (!player.shatter && incoming && incoming.time > 0 && incoming.time <= 0.085 && bot.burstSeen * step >= 0.5) return true
   if (opponent.shockwave && opponent.shockwave.age < slam.blockTicks) return false
   if (threatenedByBolt(combat)) return true
-  return forceWaves.some(wave => {
-    if (wave.hostile || wave.distance < forceWave.speed * reaction) return false
-    const depth = waveTargetDepth(wave, opponent)
-    return depth !== undefined && depth > wave.distance && depth - wave.distance <= forceWave.speed * 0.13
+  return scatters.some(cast => {
+    if (cast.hostile || cast.distance < scatter.speed * reaction) return false
+    const hit = scatterTarget(cast, opponent)
+    return hit && hit.depth > cast.distance && hit.depth - cast.distance <= scatter.speed * 0.13
   })
 }
 

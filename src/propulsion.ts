@@ -11,6 +11,11 @@ function aboveLedge(position: Vector, { min, max }: Box) {
     position.z >= min.z && position.z <= max.z
 }
 
+export function inPropulsionRange(player: Player, opponent: Vector) {
+  const { x, y, z } = difference(player.position, opponent)
+  return Math.hypot(x, y, z) <= settings.opponentRange
+}
+
 export function findFocus(player: Player, { eye, direction }: Aim, opponent: Vector, previous?: Focus): Focus | undefined {
   const { position, arena } = player
   let best: Focus | undefined
@@ -30,10 +35,11 @@ export function findFocus(player: Player, { eye, direction }: Aim, opponent: Vec
     bestScore = score
   }
 
-  const gap = difference(position, opponent)
-  if (Math.hypot(gap.x, gap.y, gap.z) <= settings.opponentRange) {
-    consider('opponent', { ...opponent, y: opponent.y + 1.1 }, propulsion.opponentAngle)
-    if (!best) consider('opponent', { ...opponent, y: opponent.y + 2 }, propulsion.opponentAngle)
+  const inRange = inPropulsionRange(player, opponent)
+  if (inRange || player.mark) {
+    const angle = inRange ? propulsion.opponentAngle : 3
+    consider('opponent', { ...opponent, y: opponent.y + 1.1 }, angle)
+    if (!best) consider('opponent', { ...opponent, y: opponent.y + 2 }, angle)
     if (bestScore <= 3) return best
   }
   const ledgeAngle = player.approach ? Math.min(5, propulsion.ledgeAngle) : propulsion.ledgeAngle
@@ -99,7 +105,7 @@ export function propulsionTarget(player: Player, focus: Focus | undefined, oppon
     return
   }
   if (player.approach) return clearPath(player, player.path) ? vault(player) : undefined
-  if (!focus) return
+  if (!focus || !player.mark || !inPropulsionRange(player, opponent)) return
   const target = player.pursuit ?? opponent
   const path = approachOpponent(player, target)
   if (path) return { kind: 'opponent', opponent: target, path }

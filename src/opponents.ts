@@ -4,7 +4,7 @@ import type { Combat, Fighter } from './combat'
 import { createDuelist, defend, footwork, launched, observe, predict, reposition, shouldVault, type Sight } from './duel'
 import { advanceDash, along, difference, landingPath, movePushed, opponentSupport, scaled, settings, simulate, step, type Mobility } from './movement'
 import { propulsionTarget } from './propulsion'
-import { chest, forceWave, refraction, slam, type Aim } from './spells'
+import { chest, refraction, scatter, slam, type Aim } from './spells'
 
 const centre = { x: 0, y: 0, z: 0 }
 const patrol = [
@@ -16,7 +16,7 @@ const castWindup = 0.3
 const shatterWindup = 0.32
 const recovery = 0.14
 
-type Spell = 'Bolt' | 'Refraction' | 'Manifest' | 'Shatter' | 'Force Wave' | 'Propulsion' | 'Ground Slam'
+type Spell = 'Bolt' | 'Refraction' | 'Manifest' | 'Shatter' | 'Arcane Scatter' | 'Propulsion' | 'Ground Slam'
 type Cue = { spell: Spell; point: Vector; duration: number; remaining: number }
 
 export function createBot(dueling: boolean, start: Vector) {
@@ -87,14 +87,14 @@ function wallAim(actor: Fighter, point: Vector) {
 
 function leadShot(combat: Combat, target: Vector, windup: number) {
   const { opponent } = combat
-  const wave = opponent.role === 'Battlemage'
-  const speed = wave ? forceWave.speed : refraction.speed
+  const brawler = opponent.role === 'Battlemage'
+  const speed = brawler ? scatter.speed : refraction.speed
   const origin = chest(opponent.position)
   let point = target
   for (let i = 0; i < 3; i++) {
     const { x, y, z } = difference(origin, point)
     const flight = Math.hypot(x, y, z) / speed
-    point = predict(combat, target, windup + Math.min(flight, wave ? 0.95 : 1.55))
+    point = predict(combat, target, windup + Math.min(flight, brawler ? 0.95 : 1.55))
   }
   return point
 }
@@ -105,12 +105,12 @@ function chooseSpell(combat: Combat, sight: Sight) {
   if (opponent.role === 'Battlemage') {
     if (focused && !opponent.slamCooldown && Math.abs(player.position.y - opponent.position.y) <= 0.5 && distance <= slam.radius) {
       warn(bot, 'Ground Slam', { ...player.position }, 0.23)
-    } else if (focused && !opponent.cooldown && distance <= settings.opponentRange) {
-      warn(bot, 'Force Wave', leadShot(combat, target, castWindup), castWindup)
+    } else if (focused && !opponent.cooldown && distance <= scatter.range) {
+      warn(bot, 'Arcane Scatter', leadShot(combat, target, castWindup), castWindup)
     } else if (opponent.charges && !bot.moveIn && (focused || bot.sight < 0) &&
       (distance > slam.radius || bot.lastSeen.y > opponent.position.y)) {
       const route = rush(combat, sight)
-      if (route && (route.kind === 'platform' || opponent.slamCooldown * step < 1 || distance > forceWave.maxGap)) {
+      if (route && (route.kind === 'platform' || opponent.slamCooldown * step < 1)) {
         warn(bot, 'Propulsion', route.path.at(-1)!, 0.24)
         const expected = predict(combat, player.position, settings.opponentRange / settings.burst)
         const { x, y, z } = difference(opponent.position, expected)
@@ -164,14 +164,14 @@ export function updateOpponent(combat: Combat) {
   if (opponent.pushRemaining) bot.slamOnArrival = false
   if (bot.cue) {
     const { spell, remaining } = bot.cue
-    if (visible && remaining * step > 0.12 && (spell === 'Force Wave' || spell === 'Refraction')) {
+    if (visible && remaining * step > 0.12 && (spell === 'Arcane Scatter' || spell === 'Refraction')) {
       bot.cue.point = leadShot(combat, target, remaining * step)
     }
     if (--bot.cue.remaining === 0) {
       const { point } = bot.cue
       bot.cue = undefined
       bot.wait = Math.round(recovery / step)
-      if (spell === 'Force Wave' || spell === 'Refraction') primary = aimAt(opponent, point)
+      if (spell === 'Arcane Scatter' || spell === 'Refraction') primary = aimAt(opponent, point)
       if (spell === 'Manifest') castManifest(combat, opponent, wallAim(opponent, point))
       if (spell === 'Shatter') launch = shatterTarget(opponent, combat.walls, aimAt(opponent, chest(point)))
       if (spell === 'Ground Slam') slamNow = true

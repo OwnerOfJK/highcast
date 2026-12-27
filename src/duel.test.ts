@@ -2,9 +2,9 @@ import { expect, it } from 'vitest'
 import { castManifest, planManifest, shatterTarget } from './architect'
 import { duel, perch } from './arena'
 import { canCounterShatter, createCombat, queuePrimary, queueSlam, refillPracticeSpells, reverse, updateCombat } from './combat'
-import { settings, simulate, step } from './movement'
+import { markTicks, settings, simulate, step } from './movement'
 import { divePoint, findFocus, propulsionTarget } from './propulsion'
-import { chest, kits, launchForceWave, refraction, slam, waveTargetDepth, type Wizard } from './spells'
+import { chest, kits, launchScatter, refraction, scatter, scatterTarget, slam, type Wizard } from './spells'
 
 const idle = { x: 0, y: 0, z: 0 }
 const matchups: [Wizard, Wizard][] = [
@@ -41,6 +41,7 @@ it('lets a short rush connect and reverses an immediate Slam after a longer appr
     for (const distance of [10, 24]) {
       const combat = createCombat('Attacking', duel, 'Battlemage', rival)
       const { player, opponent } = combat
+      player.mark = markTicks
       player.position.z = opponent.position.z + distance
       const input = { forward: 1, side: 0, yaw: 0 }
       const lock = propulsionTarget(player, 'opponent', opponent.position, input)
@@ -67,7 +68,10 @@ it('commits to a warned rush and spends Slam on landing even if the player rever
   const { player, opponent, bot } = combat
   let warned = false
   for (let i = 0; i < 4 / step && !opponent.shockwave; i++) {
-    if (bot.slamOnArrival && bot.cue?.spell === 'Propulsion') warned = true
+    if (bot.slamOnArrival && bot.cue?.spell === 'Propulsion') {
+      expect(opponent.mark).toBeGreaterThan(0)
+      warned = true
+    }
     const close = Math.hypot(player.position.x - opponent.position.x, player.position.z - opponent.position.z) < 5
     if (opponent.approach && close && !player.reversal) reverse(player)
     simulate(player, idle)
@@ -80,7 +84,9 @@ it('commits to a warned rush and spends Slam on landing even if the player rever
   expect(player.reversed).toBe(true)
   expect(opponent.health).toBe(90)
   expect(opponent.pushRemaining).toBeGreaterThan(0)
-  expect(player.health).toBe(100)
+  expect(player.health).toBe(100 - scatter.damage)
+  expect(player.mark).toBe(markTicks)
+  expect(opponent.mark).toBe(0)
 })
 
 it('counters Shatter through its own wall during the Slam guard, including the impact frame', () => {
@@ -149,10 +155,11 @@ it('keeps walls independent in a mirror match, including charge limits and Shatt
   expect(planManifest(combat, player, front).valid).toBe(false)
 })
 
-it('blocks a rush and a travelling wave with a new wall without offering a landing', () => {
+it('blocks a rush and a travelling fan with a new wall without offering a landing', () => {
   const combat = createCombat('Attacking', duel, 'Battlemage', 'Architect')
   const { player, opponent } = combat
   combat.bot.wait = 500
+  player.mark = markTicks
   const aim = { eye: chest(player.position), direction: { ...idle, z: -1 }, yaw: 0 }
   const back = { eye: chest(opponent.position), direction: { ...idle, z: 1 }, yaw: Math.PI }
   const input = { forward: 1, side: 0, yaw: 0 }
@@ -163,7 +170,7 @@ it('blocks a rush and a travelling wave with a new wall without offering a landi
   expect(castManifest(combat, opponent, back)).toBe(true)
   expect(findFocus(player, aim, opponent.position)).toBeUndefined()
   expect(propulsionTarget(player, combat.walls[0], opponent.position, input)).toBeUndefined()
-  expect(waveTargetDepth(launchForceWave(player, aim, opponent), opponent)).toBeUndefined()
+  expect(scatterTarget(launchScatter(player, aim, opponent), opponent)).toBeUndefined()
   expect(propulsionTarget(player, 'opponent', opponent.position, input)).toBeUndefined()
   for (let i = 0; i < 200; i++) {
     simulate(player, idle)
@@ -171,7 +178,7 @@ it('blocks a rush and a travelling wave with a new wall without offering a landi
   }
   expect(player.position.z).toBeGreaterThan(0)
   expect(player.position.y).toBe(0)
-  expect(combat.forceWaves).toHaveLength(0)
+  expect(combat.scatters).toHaveLength(0)
   expect(opponent.health).toBe(100)
   player.position = { x: 0, y: 5, z: 0 }
   expect(divePoint(player)).toBeUndefined()
@@ -222,23 +229,28 @@ it('passes the same projectile back and forth and follows a changed aim on the n
   expect(Math.hypot(x, y, z)).toBeCloseTo(refraction.speed)
 })
 
-it('returns Force Wave toward its caster without spending a primary cast', () => {
+it('returns one crescent without refreshing the block and earns a mark only on damage', () => {
   const combat = createCombat('Passive', undefined, 'Battlemage')
   const { player, opponent } = combat
   player.position.z = 5
   const aim = { eye: chest(opponent.position), direction: { ...idle, z: 1 }, yaw: Math.PI }
-  const wave = launchForceWave(opponent, aim, player, true)
-  wave.distance = 4.5
-  combat.forceWaves.push(wave)
+  const cast = launchScatter(opponent, aim, player, true)
+  cast.distance = 4.5
+  cast.blocked = true
+  combat.scatters.push(cast)
   reverse(player)
   updateCombat(combat)
-  expect(wave.hostile).toBe(false)
-  expect(wave.direction.z).toBeCloseTo(-1)
+  expect(cast.hostile).toBe(false)
+  expect(cast.crescents).toHaveLength(1)
+  expect(cast.crescents[0].direction.z).toBeCloseTo(-1)
+  expect(cast.blocked).toBe(true)
   expect(player.cooldown).toBe(0)
   expect(player.health).toBe(100)
+  expect(player.mark).toBe(0)
   expect(reverse(player)).toBe(true)
   for (let i = 0; i < 75; i++) updateCombat(combat)
   expect(opponent.health).toBe(88)
+  expect(player.mark).toBeGreaterThan(0)
 })
 
 it('spends the Shatter wall on reversal and lets the Battlemage pursue immediately into Slam', () => {

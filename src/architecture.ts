@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { courtyard, duel, perch, type Arena, type Box } from './arena'
 import { block, gold, mesh, mint, ring } from './shapes'
-import { forceWave, slam } from './spells'
+import { scatter, slam } from './spells'
 
 const brass = 0xc98e51
 const night = 0x21233d
@@ -40,8 +40,8 @@ function floor(group: THREE.Group, arena: Arena) {
     for (let x = -24; x < 26; x += 2) {
       for (let z = -26; z < 26; z += 2) ctx.strokeRect(x, z, 2, 2)
     }
-    for (const r of [slam.radius, 8, forceWave.maxGap]) {
-      ctx.strokeStyle = ctx.fillStyle = r === slam.radius ? '#ffc579' : r === forceWave.maxGap ? '#80e8db' : '#9b94b5'
+    for (const r of [slam.radius, 8, scatter.range]) {
+      ctx.strokeStyle = ctx.fillStyle = r === slam.radius ? '#ffc579' : r === scatter.range ? '#80e8db' : '#9b94b5'
       ctx.lineWidth = 0.06
       circle(ctx, r)
       circle(ctx, r - 0.18)

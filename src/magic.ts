@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { impactDuration, type Combat, type Fighter } from './combat'
-import { step } from './movement'
+import { markTicks, step } from './movement'
 import type { Projectile } from './projectiles'
-import { forceWave, slam, type ForceWave } from './spells'
+import { scatter, slam, type Crescent, type Scatter } from './spells'
 import { gold } from './shapes'
 
 const aqua = 0x53ffed
@@ -208,61 +208,80 @@ function clashMagic(scene: THREE.Scene) {
   }
 }
 
-const waveTexture = texture(ctx => {
-  const gradient = ctx.createLinearGradient(0, -128, 0, 128)
-  gradient.addColorStop(0, '#ffffff00')
-  gradient.addColorStop(0.45, '#ffffff32')
-  gradient.addColorStop(0.5, '#ffffffaa')
-  gradient.addColorStop(0.55, '#ffffff32')
-  gradient.addColorStop(1, '#ffffff00')
-  ctx.fillStyle = gradient
-  ctx.fillRect(-128, -128, 256, 256)
-  ctx.strokeStyle = '#ffffffcc'
+const crescentTexture = texture(ctx => {
+  ctx.fillStyle = ctx.shadowColor = 'white'
+  ctx.shadowBlur = 16
+  ctx.beginPath()
+  ctx.moveTo(-124, -64)
+  ctx.quadraticCurveTo(0, 144, 124, -64)
+  ctx.quadraticCurveTo(0, 74, -124, -64)
+  ctx.fill()
+  ctx.strokeStyle = '#ffffffaa'
   ctx.lineWidth = 2
-  for (const y of [-96, -50, 0, 50, 96]) {
+  for (const y of [42, 166]) {
     ctx.beginPath()
-    ctx.moveTo(-128, 0)
-    ctx.quadraticCurveTo(0, y * 2, 128, 0)
+    ctx.moveTo(-124, -64)
+    ctx.quadraticCurveTo(0, y, 124, -64)
     ctx.stroke()
   }
 })
 
-function forceWaveMagic(scene: THREE.Scene) {
+function crescentMagic(scene: THREE.Scene) {
   const group = new THREE.Group()
   scene.add(group)
-  const sheet = new THREE.PlaneGeometry(forceWave.width, forceWave.height, 32, 12)
+  const sheet = new THREE.PlaneGeometry(scatter.width, scatter.height, 24, 1)
   const positions = sheet.attributes.position
   for (let i = 0; i < positions.count; i++) {
-    const x = positions.getX(i) / (forceWave.width / 2)
-    const y = positions.getY(i) / (forceWave.height / 2)
-    positions.setZ(i, -0.5 * x * x - 0.25 * y * y)
+    const x = positions.getX(i) / (scatter.width / 2)
+    positions.setZ(i, -0.5 * x * x)
   }
   const material = new THREE.MeshBasicMaterial({
-    map: waveTexture, color: aqua, side: THREE.DoubleSide,
+    map: crescentTexture, color: aqua, side: THREE.DoubleSide,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   })
-  group.add(new THREE.Mesh(sheet, material))
-  const sigil = light(group, seal, gold, 0.86)
-  const sparks = motes(group, 16)
+  const arc = new THREE.Mesh(sheet, material)
+  group.add(arc)
+  const sigil = light(group, seal, gold, 0.72)
+  const sparks = motes(group, 6)
   const toward = new THREE.Vector3()
-  return (wave?: ForceWave) => {
-    group.visible = !!wave
-    if (!wave) return
-    group.position.copy(wave.origin).addScaledVector(wave.direction, wave.distance)
-    group.lookAt(toward.copy(group.position).add(wave.direction))
-    const fade = Math.max(0.4, Math.min(1, (forceWave.maxGap - wave.gap) / 1.5))
-    material.color.setHex(wave.hostile ? 0xff523e : aqua)
-    sigil.visible = !wave.blocked
-    sigil.material.color.setHex(wave.hostile ? 0xff9674 : gold)
+  return (cast?: Scatter, crescent?: Crescent) => {
+    group.visible = !!cast
+    if (!cast || !crescent) return
+    const { direction, side } = crescent
+    group.position.copy(cast.origin).addScaledVector(direction, cast.distance)
+    group.lookAt(toward.copy(group.position).add(direction))
+    arc.rotation.z = side * 0.58
+    const fade = Math.max(0.35, Math.min(1, (scatter.range - cast.distance) / 2))
+    material.color.setHex(cast.hostile ? 0xff523e : aqua)
     material.opacity = fade
-    sigil.material.opacity = 0.7 * fade
-    sigil.material.rotation = wave.distance * 0.36
+    sigil.visible = !cast.blocked
+    sigil.material.color.setHex(cast.hostile ? 0xff9674 : gold)
+    sigil.material.opacity = 0.74 * fade
+    sigil.material.rotation = cast.distance * 0.36
     sparks.forEach((spark, i) => {
-      const t = (wave.distance * 0.25 + i / sparks.length) % 1
+      const t = (cast.distance * 0.25 + i / sparks.length) % 1
       const x = (i % 2 ? 1 : -1) * t
-      spark.position.set(x * forceWave.width / 2, 0.42 * Math.sin(i * 5 + t * 4), -0.5 * t * t)
+      spark.position.set(x * scatter.width / 2, 0.42 * Math.sin(i * 5 + t * 4), -0.75 * t * t)
       spark.scale.set(0.032, 0.032, 0.22).multiplyScalar(Math.sin(Math.PI * t) * fade)
     })
+  }
+}
+
+function pursuitSeal(scene: THREE.Scene, camera: THREE.Camera) {
+  const mark = new THREE.Group()
+  scene.add(mark)
+  const sigil = light(mark, seal, gold, 2.5)
+  sigil.material.opacity = 0.65
+  const rim = new THREE.RingGeometry(1.21, 1.27, 96, 1, Math.PI / 2)
+  mark.add(new THREE.Mesh(rim, new THREE.MeshBasicMaterial({ color: gold })))
+  return ({ player, opponent }: Combat) => {
+    mark.visible = player.mark > 0
+    if (!mark.visible) return
+    mark.position.copy(opponent.position).y += 1.2
+    mark.quaternion.copy(camera.quaternion)
+    const remaining = player.mark / markTicks
+    sigil.material.rotation = 2 * remaining
+    rim.setDrawRange(0, 6 * Math.ceil(96 * remaining))
   }
 }
 
@@ -285,7 +304,8 @@ export function spellEffects(scene: THREE.Scene, camera: THREE.Camera) {
   const ownGuard = reversalMagic(scene)
   const rivalGuard = reversalMagic(scene)
   const drawCounter = slamMagic(scene, true)
-  const waves: ReturnType<typeof forceWaveMagic>[] = []
+  const drawMark = pursuitSeal(scene, camera)
+  const crescents: ReturnType<typeof crescentMagic>[] = []
   const drawSlam = slamMagic(scene)
   const drawClash = clashMagic(scene)
   const friendly: ReturnType<typeof createOrb>[] = []
@@ -300,8 +320,15 @@ export function spellEffects(scene: THREE.Scene, camera: THREE.Camera) {
     drawSlam(combat.player.shockwave)
     drawCounter(combat.opponent.shockwave)
     drawClash(combat.clash)
-    while (waves.length < combat.forceWaves.length) waves.push(forceWaveMagic(scene))
-    waves.forEach((draw, i) => draw(combat.forceWaves[i]))
+    drawMark(combat)
+    let count = 0
+    for (const cast of combat.scatters) {
+      for (const crescent of cast.crescents) {
+        if (!crescents[count]) crescents.push(crescentMagic(scene))
+        crescents[count++](cast, crescent)
+      }
+    }
+    while (count < crescents.length) crescents[count++]()
     let attacking = 0
     let incoming = 0
     for (const shot of combat.bolts) {

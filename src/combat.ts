@@ -1,12 +1,12 @@
 import { aimDistance, box, courtyard, duel, opponentBounds, type Arena, type Vector } from './arena'
 import { consumeWall, refract, shatter, updateWalls, type ManifestWall } from './architect'
 import { firstHit, inside } from './collision'
-import { advanceDash, along, cancelMotion, createPlayer, difference, followApproach, movePushed, scaled, settings, step, type Player } from './movement'
+import { advanceDash, along, cancelMotion, createPlayer, difference, followApproach, markTicks, movePushed, scaled, settings, step, type Player } from './movement'
 import { recordRangedHit } from './duel'
 import { createBot, updateOpponent } from './opponents'
 import { advanceProjectiles, type Projectile } from './projectiles'
 import { dive } from './propulsion'
-import { chest, forceWave, kits, launchForceWave, refraction, slam, waveGap, waveTargetDepth, type Aim, type ForceWave, type Wizard } from './spells'
+import { chest, kits, launchScatter, refraction, scatter, scatterTarget, slam, type Aim, type Scatter, type Wizard } from './spells'
 
 export const maxHealth = 100
 const reversalDamage = 10
@@ -39,7 +39,7 @@ export function createCombat(mode: Mode = 'Attacking', arena = courtyard, mage: 
     bot: createBot(arena === duel, start),
     walls: [] as ManifestWall[],
     bolts: [] as Projectile[],
-    forceWaves: [] as ForceWave[],
+    scatters: [] as Scatter[],
     result: '' as '' | 'Victory' | 'Defeated' | 'Draw',
     hits: 0,
     recentHits: [] as { spell: string; damage: number; age: number }[],
@@ -86,6 +86,8 @@ export function queueSlam(actor: Fighter) {
 }
 
 function damage(combat: Combat, target: Fighter, amount: number, spell: string) {
+  const attacker = target.hostile ? combat.player : combat.opponent
+  if (attacker.role === 'Battlemage' && target.health) attacker.mark = markTicks
   target.health = Math.max(0, target.health - amount)
   target.hitFlash = target.hostile ? 0.18 : damageFlashDuration
   if (target.hostile) {
@@ -198,36 +200,38 @@ function returnAim(defender: Fighter, attacker: Fighter): Aim {
   return { eye, direction, yaw: Math.atan2(-direction.x, -direction.z) }
 }
 
-function advanceForceWaves(combat: Combat) {
-  combat.forceWaves = combat.forceWaves.filter(wave => {
-    const caster = wave.hostile ? combat.opponent : combat.player
-    const target = wave.hostile ? combat.player : combat.opponent
-    const previous = along(wave.origin, wave.direction, wave.distance)
-    wave.distance = Math.min(wave.limit, wave.distance + forceWave.speed * step)
-    const point = along(wave.origin, wave.direction, wave.distance)
-    wave.gap = waveGap(caster, point)
-    if (wave.gap > forceWave.maxGap + 1e-8) return false
-    if (combat.walls.some(wall => inside(previous, wall)) || firstHit(previous, difference(previous, point), combat.walls)) {
+function advanceScatter(combat: Combat, cast: Scatter) {
+  const caster = cast.hostile ? combat.opponent : combat.player
+  const target = cast.hostile ? combat.player : combat.opponent
+  const previous = cast.distance
+  cast.distance = Math.min(scatter.range, previous + scatter.speed * step)
+  cast.crescents = cast.crescents.filter(({ direction, limit }) => {
+    const from = along(cast.origin, direction, previous)
+    const point = along(cast.origin, direction, Math.min(limit, cast.distance))
+    if (combat.walls.some(wall => inside(from, wall)) || firstHit(from, difference(from, point), combat.walls)) {
       impact(combat, point)
       return false
     }
-    const depth = waveTargetDepth(wave, target)
-    if (depth !== undefined && Math.abs(wave.distance - depth) <= 0.5) {
-      if (catchSpell(target)) {
-        const reflected = launchForceWave(target, returnAim(target, caster), caster, target.hostile)
-        reflected.blocked = wave.blocked
-        Object.assign(wave, reflected)
-        return true
-      }
-      damage(combat, target, forceWave.damage, kits.Battlemage.primary)
-      pushInDirection(caster, target, wave.heading.x, wave.heading.z, forceWave.push)
-      impact(combat, chest(target.position))
-    } else {
-      if (wave.distance < wave.limit) return true
-      impact(combat, point)
-    }
+    if (cast.distance < limit || limit === scatter.range) return true
+    impact(combat, point)
     return false
   })
+  const hit = scatterTarget(cast, target)
+  if (!hit || Math.abs(cast.distance - hit.depth) > 0.5) {
+    return cast.crescents.length > 0 && cast.distance < scatter.range
+  }
+  if (catchSpell(target)) {
+    const reflected = launchScatter(target, returnAim(target, caster), caster, target.hostile)
+    reflected.crescents.length = 1
+    reflected.blocked = cast.blocked
+    Object.assign(cast, reflected)
+    return true
+  }
+  damage(combat, target, scatter.damage, kits.Battlemage.primary)
+  const { x, z } = hit.crescent.push
+  pushInDirection(caster, target, x, z, scatter.push)
+  impact(combat, chest(target.position))
+  return false
 }
 
 function returnBolt(combat: Combat, defender: Fighter, point: Vector, speed: number, kind: Projectile['kind'], aim?: Aim) {
@@ -284,7 +288,7 @@ function castPrimary(combat: Combat, caster: Fighter, target: Fighter, aim?: Aim
   caster.primaryAge = 0
   caster.cooldown = Math.round(kits[caster.role].attack.cooldown / step)
   if (caster.role === 'Architect') fireRefraction(combat, caster, target, aim, defenderAim)
-  else combat.forceWaves.push(launchForceWave(caster, aim, target, caster.hostile))
+  else combat.scatters.push(launchScatter(caster, aim, target, caster.hostile))
 }
 
 function slamGuard({ shockwave }: Fighter) {
@@ -327,6 +331,7 @@ function advanceBolts(combat: Combat, aim?: Aim) {
 }
 
 function tick(actor: Fighter) {
+  if (actor.mark) actor.mark--
   actor.cooldown = Math.max(0, actor.cooldown - 1)
   actor.slamCooldown = Math.max(0, actor.slamCooldown - 1)
   actor.primaryAge++
@@ -357,7 +362,7 @@ export function updateCombat(combat: Combat, aim?: Aim) {
   resolveShatter(combat, player, opponent)
   resolveShatter(combat, opponent, player)
   advanceBolts(combat, aim)
-  if (combat.forceWaves.length) advanceForceWaves(combat)
+  if (combat.scatters.length) combat.scatters = combat.scatters.filter(cast => advanceScatter(combat, cast))
   followApproach(player, opponent)
   followApproach(opponent, player)
   castPrimary(combat, player, opponent, aim)

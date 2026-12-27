@@ -38,7 +38,7 @@ export function shatterSound() {
   tone(1568, 1319, 0.04, 0.46, 0.08)
 }
 
-export function forceWaveSound() {
+export function scatterSound() {
   tone(180, 55, 0, 0.42, 0.24)
   tone(440, 220, 0.012, 0.34, 0.12)
   tone(880, 660, 0.026, 0.26, 0.07)

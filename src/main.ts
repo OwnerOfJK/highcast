@@ -2,14 +2,14 @@ import GUI from 'lil-gui'
 import { arenas, courtyard, courtStarts, duel, type Arena, type Vector } from './arena'
 import { beginMove, rechargeTicks, settings, simulate, step, type Mobility, type Player } from './movement'
 import { castManifest, manifest, shatterTarget } from './architect'
-import { findFocus, propulsion, propulsionTarget, type Focus } from './propulsion'
+import { findFocus, inPropulsionRange, propulsion, propulsionTarget, type Focus } from './propulsion'
 import { canCounterShatter, createCombat, damageFlashDuration, maxHealth, queuePrimary, queueSlam, reverse, refillPracticeSpells, updateCombat, type Mode } from './combat'
 import { createView } from './scene'
 import { setupRoster } from './selection'
-import { launchForceWave, slam, waveTargetDepth, type Aim } from './spells'
+import { launchScatter, scatterTarget, slam, type Aim } from './spells'
 import {
-  burstSound, clashSound, duelCueSound, enableSound, forceWaveSound, hurtSound, impactSound, manifestSound,
-  queueSound, refractionSound, shatterSound, slamSound, sound, splitSound, unavailableSound, warningSound,
+  burstSound, clashSound, duelCueSound, enableSound, hurtSound, impactSound, manifestSound,
+  queueSound, refractionSound, scatterSound, shatterSound, slamSound, sound, splitSound, unavailableSound, warningSound,
 } from './sound'
 import './style.css'
 
@@ -218,7 +218,7 @@ window.addEventListener('keydown', event => {
     if (launch) burstSound()
     else if (player.role === 'Architect') {
       showFeedback(combat.walls.some(wall => !wall.hostile) ? 'Aim near your wall' : 'Manifest a wall first')
-    } else if (player.charges) showFeedback('No clear route')
+    } else if (player.charges) showFeedback(opponentHint() ?? 'No clear route')
     acknowledge(status, !!launch)
     if (launch?.kind === 'shatter') {
       beginMove(player, launch)
@@ -228,12 +228,18 @@ window.addEventListener('keydown', event => {
 })
 window.addEventListener('keyup', event => keys.delete(event.code))
 
+function opponentHint() {
+  if (focus !== 'opponent' || player.approach || player.diving) return
+  if (!player.mark) return 'Hit to mark'
+  if (!inPropulsionRange(player, combat.opponent.position)) return 'Move closer'
+}
+
 function movementLock(aim: Aim) {
   if (player.role === 'Architect') return shatterTarget(player, combat.walls, aim)
   const strafe = Number(keys.has('KeyD')) - Number(keys.has('KeyA'))
   const forward = Number(keys.has('KeyW')) - Number(keys.has('KeyS'))
   const opponent = combat.opponent.position
-  focus = findFocus(player, aim, opponent, focus)
+  focus = strafe || forward < 0 ? undefined : findFocus(player, aim, opponent, focus)
   return propulsionTarget(player, focus, opponent, { forward, side: strafe, yaw: aim.yaw })
 }
 
@@ -266,6 +272,7 @@ function showCharges(actor: Player, diamonds: NodeListOf<HTMLSpanElement>) {
 function showRound(ledge?: Vector) {
   const { result, opponent, bot } = combat
   const healthLabel = opponent.role + ' · ' + opponent.health + ' HP'
+  const threat = opponent.mark ? ' · You’re marked' : ''
   const active = playing && !result
   if (result && defeat.hidden && playing) {
     defeat.querySelector('strong')!.textContent = result
@@ -274,7 +281,7 @@ function showRound(ledge?: Vector) {
   }
   defeat.hidden = !playing || !result
   if (arena === duel) {
-    if (objective.textContent !== healthLabel) objective.textContent = healthLabel
+    if (objective.textContent !== healthLabel + threat) objective.textContent = healthLabel + threat
     showCharges(opponent, rivalPips)
   }
   const point = ledge ?? (arena === duel ? opponent.position : undefined)
@@ -322,8 +329,8 @@ function updateHud(aim: ReturnType<typeof view.render>) {
   const kind = target?.kind
   crosshair.classList.toggle('assisted', kind === 'platform')
   crosshair.classList.toggle('opponent', kind === 'opponent' || kind === 'vault' || kind === 'shatter')
-  const wave = player.role === 'Battlemage' && !player.cooldown && launchForceWave(player, aim, combat.opponent)
-  crosshair.classList.toggle('wave', !!wave && waveTargetDepth(wave, combat.opponent) !== undefined)
+  const fan = player.role === 'Battlemage' && !player.cooldown && launchScatter(player, aim, combat.opponent)
+  crosshair.classList.toggle('scatter', !!fan && !!scatterTarget(fan, combat.opponent))
   const counter = canCounterShatter(combat)
   let cue = ''
   if (player.role === 'Architect') {
@@ -360,6 +367,7 @@ function updateHud(aim: ReturnType<typeof view.render>) {
   } else if (target) label = routeLabel(target)
   else if (!player.charges) label = cooldownLabel(rechargeTicks - player.recharge)
   else if (player.diving) label = 'Diving'
+  else label = opponentHint() ?? label
   if (status.textContent !== label) status.textContent = label
   showCharges(player, pips)
   const guard = player.reversal ? 'Reversing' : player.exposed ? 'Exposed ' + cooldownLabel(player.exposed) : 'Ready'
@@ -394,7 +402,7 @@ function frame(now: number) {
     const rivalShatter = opponent.shatter
     updateCombat(combat, aim)
     if (!player.primaryAge) {
-      if (player.role === 'Battlemage') forceWaveSound()
+      if (player.role === 'Battlemage') scatterSound()
       else refractionSound()
     }
     if (!controls.cooldowns) refillPracticeSpells(combat)
