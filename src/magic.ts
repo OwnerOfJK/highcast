@@ -252,6 +252,7 @@ function forceWaveMagic(scene: THREE.Scene) {
     group.lookAt(toward.copy(group.position).add(wave.direction))
     const fade = Math.max(0.4, Math.min(1, (forceWave.maxGap - wave.gap) / 1.5))
     material.color.setHex(wave.hostile ? 0xff523e : aqua)
+    sigil.visible = !wave.blocked
     sigil.material.color.setHex(wave.hostile ? 0xff9674 : gold)
     material.opacity = fade
     sigil.material.opacity = 0.7 * fade

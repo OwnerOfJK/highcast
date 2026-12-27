@@ -135,6 +135,23 @@ it('crosses between balconies, dives onto the dummy and keeps an escape charge',
   expect(combat.opponent.health).toBe(68)
 })
 
+it('follows a mid-flight Force Wave hit into Slam and spends the second charge chasing its knockback', () => {
+  const { player, enemy, burst, advance } = court()
+  queuePrimary(player)
+  advance(160)
+  burst()
+  advance(90)
+  expect(enemy.health).toBe(88)
+  expect(player.position.z - enemy.position.z).toBeCloseTo(2.5)
+  queueSlam(player)
+  advance(1)
+  expect(enemy.health).toBe(56)
+  burst()
+  advance(40)
+  expect(player.charges).toBe(0)
+  expect(player.position.z - enemy.position.z).toBeCloseTo(2.5)
+})
+
 it('overtakes Force Wave, vaults and Slams the dummy back into the approaching wave', () => {
   const { player, combat, enemy, burst, advance } = court()
   queuePrimary(player)

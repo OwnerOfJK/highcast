@@ -41,7 +41,9 @@ The rival leads sustained strafes, changes angles under repeated fire and can an
 
 ## Battlemage
 
-**Space · Propulsion.** Look roughly toward an opponent within 26 m or a ledge anywhere in the arena. Gold marks a combat destination and mint marks a ledge. Fly at 24 m/s with free camera control. An opponent lock flies straight and follows ordinary steps for up to 26 m of travel. A dash, knockback or drop breaks tracking and leaves you headed for the last destination. A route blocked before launch costs nothing. Architect walls block flight and cannot be targeted or used as landing surfaces.
+**Space · Propulsion.** Look roughly toward an opponent within 26 m or a ledge anywhere in the arena. Gold marks a combat destination and mint marks a ledge. Fly at 24 m/s with free camera control. An opponent lock flies straight and follows ordinary steps for up to 26 m of travel. A dash or drop breaks tracking and leaves you headed for the last destination. A route blocked before launch costs nothing. Architect walls block flight and cannot be targeted or used as landing surfaces.
+
+When Force Wave, Ground Slam or your Reversal pushes an opponent away, Propulsion aims for where the push will take them. You can press Space immediately, even at close range. A flight already heading toward the opponent adjusts to the push within its remaining range.
 
 | Input | Movement |
 | --- | --- |
@@ -49,7 +51,9 @@ The rival leads sustained strafes, changes angles under repeated fire and can an
 | A or D + Space | Fly to the nearest reachable ledge on that side, level with you or ahead in the direction the camera faces. Ledges behind you are excluded. A mint arrow points to offscreen landings. If no ledge qualifies, keep the charge. |
 | S + Space | Fly to the nearest reachable ledge behind you, including diagonally behind either shoulder. If none is reachable, keep the charge. |
 
-**Left click · Force Wave.** It travels straight at 8 m/s and spans 4 m. The wave lasts as long as you stay within 14 m of its centre, including above or ahead of it. Standing still gives you 1.75 seconds. Walk or use Propulsion to keep it going for any distance. The wave dims near the limit and stops on cover or impact.
+**Left click · Force Wave.** It travels straight at 8 m/s and spans 4 m. The wave lasts as long as you stay within 14 m of its centre, including above or ahead of it. Standing still gives you 1.75 seconds. Walk or use Propulsion to keep it going for any distance. The wave dims near the limit and stops on cover or when it hits a wizard.
+
+Walk behind the wave to block the first incoming projectile that crosses its face. The centre sigil disappears on a block. The wave keeps its full damage and push. A split Refraction can still land its second shot. Reversing a wave preserves its remaining block.
 
 Mint brackets show when the opponent is in the wave’s path. It can still dodge. A hit deals 12 damage and pushes the opponent 4 m in the direction you cast, even if you’ve moved behind it. The cooldown is 2 seconds.
 
@@ -75,7 +79,7 @@ Each wall is 4 m wide and 3 m tall. It blocks movement, shots and Force Wave for
 
 ## What to test
 
-- **Battlemage against Architect.** Can a late wall stop a rush without making pursuit impossible? Switch sides and try breaking the wall with Shatter while the Battlemage closes in.
+- **Battlemage against Architect.** Advance behind Force Wave, press Space as it hits, then time Slam. Try reversing Shatter and immediately chasing with Space. Can a late wall or a second Shatter break the pursuit?
 - **Battlemage mirror.** Try a vault against an incoming Slam. Is saving the second charge worth giving up the immediate combo?
 - **Architect mirror.** Can you read wall ownership, split shots and choose a safe dash destination under pressure?
 

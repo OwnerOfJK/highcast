@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest'
 import { courtyard } from './arena'
-import { createCombat, queueSlam, reverse, updateCombat, type Mode } from './combat'
+import { createCombat, queuePrimary, queueSlam, reverse, updateCombat, type Mode } from './combat'
 import { rechargeTicks, simulate, type Mobility } from './movement'
 import { propulsionTarget } from './propulsion'
+import { chest, forceWave, refraction } from './spells'
 
 const idle = { x: 0, y: 0, z: 0 }
 
@@ -43,6 +44,26 @@ it('can reverse an incoming bolt at the opponent burst distance', () => {
   expect(combat.opponent.health).toBe(85)
   expect(player.health).toBe(100)
   expect(combat.bolts).toHaveLength(0)
+})
+
+it('blocks only the first crossing projectile and keeps Force Wave moving at full strength', () => {
+  const { combat, player, opponent, advance } = practice('Passive')
+  queuePrimary(player)
+  updateCombat(combat, { eye: chest(player.position), direction: { ...idle, z: -1 }, yaw: 0 })
+  advance(60)
+  const shot = (z: number) => ({
+    kind: 'refraction' as const, hostile: true, age: 0,
+    position: { x: 0, y: 1.1, z }, velocity: { ...idle, z: refraction.speed },
+  })
+  const second = shot(8.82)
+  combat.bolts.push(second, shot(8.95))
+  advance(1)
+  expect(combat.bolts).toEqual([second])
+  expect(combat.clash?.kind).toBe('Blocked')
+  advance(140)
+  expect(player.health).toBe(100 - refraction.damage)
+  expect(opponent.health).toBe(100 - forceWave.damage)
+  expect(opponent.position.z).toBeLessThan(0)
 })
 
 it('blocks an incoming bolt on the same tick that Slam displaces the dummy', () => {

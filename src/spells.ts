@@ -35,22 +35,33 @@ export function launchForceWave(player: Player, aim: Aim, opponent: Player, host
     ? { x: direction.x / horizontal, z: direction.z / horizontal }
     : { x: -Math.sin(aim.yaw), z: -Math.cos(aim.yaw) }
   const hit = firstHit(origin, scaled(direction, aimDistance), player.arena.solids)
-  return { origin, direction, heading, hostile, distance: 0, gap: 0, limit: hit ? aimDistance * hit.time : Infinity }
+  return { origin, direction, heading, hostile, blocked: false, distance: 0, gap: 0, limit: hit ? aimDistance * hit.time : Infinity }
 }
 
 export type ForceWave = ReturnType<typeof launchForceWave>
 
-export function waveTargetDepth(wave: ForceWave, opponent: Player) {
+export function waveGap(caster: Player, center: Vector) {
+  const { x, y, z } = difference(chest(caster.position), center)
+  return Math.hypot(x, y, z)
+}
+
+export function waveDepth(wave: ForceWave, point: Vector) {
   const { origin, direction, heading, limit } = wave
-  const offset = difference(origin, chest(opponent.position))
+  const offset = difference(origin, point)
   const depth = offset.x * direction.x + offset.y * direction.y + offset.z * direction.z
-  if (opponent.invulnerable || depth < 0 || depth > limit) return
+  if (depth < 0 || depth > limit) return
   const side = offset.x * heading.z - offset.z * heading.x
   if (Math.abs(side) > forceWave.width / 2) return
   const forward = offset.x * heading.x + offset.z * heading.z
   const height = offset.y * Math.hypot(direction.x, direction.z) - forward * direction.y
-  if (Math.abs(height) > forceWave.height / 2 || firstHit(origin, offset, opponent.arena.solids)) return
-  const front = along(origin, direction, wave.distance)
-  if (firstHit(front, difference(front, chest(opponent.position)), opponent.solids)) return
-  return depth
+  if (Math.abs(height) <= forceWave.height / 2) return depth
+}
+
+export function waveTargetDepth(wave: ForceWave, opponent: Player) {
+  if (opponent.invulnerable) return
+  const point = chest(opponent.position)
+  const depth = waveDepth(wave, point)
+  if (depth === undefined || firstHit(wave.origin, difference(wave.origin, point), opponent.arena.solids)) return
+  const front = along(wave.origin, wave.direction, wave.distance)
+  if (!firstHit(front, difference(front, point), opponent.solids)) return depth
 }

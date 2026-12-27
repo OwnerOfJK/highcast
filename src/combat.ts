@@ -1,12 +1,12 @@
 import { aimDistance, box, courtyard, duel, opponentBounds, type Arena, type Vector } from './arena'
 import { consumeWall, refract, shatter, updateWalls, type ManifestWall } from './architect'
 import { firstHit, inside } from './collision'
-import { advanceDash, along, cancelMotion, createPlayer, difference, followApproach, scaled, settings, step, type Player } from './movement'
+import { advanceDash, along, cancelMotion, createPlayer, difference, followApproach, movePushed, scaled, settings, step, type Player } from './movement'
 import { recordRangedHit } from './duel'
 import { createBot, updateOpponent } from './opponents'
 import { advanceProjectiles, type Projectile } from './projectiles'
 import { dive } from './propulsion'
-import { chest, forceWave, kits, launchForceWave, refraction, slam, waveTargetDepth, type Aim, type ForceWave, type Wizard } from './spells'
+import { chest, forceWave, kits, launchForceWave, refraction, slam, waveGap, waveTargetDepth, type Aim, type ForceWave, type Wizard } from './spells'
 
 export const maxHealth = 100
 const reversalDamage = 10
@@ -95,19 +95,23 @@ function damage(combat: Combat, target: Fighter, amount: number, spell: string) 
   }
 }
 
-function pushInDirection(target: Player, x: number, z: number, push: number) {
+function pushInDirection(source: Fighter, target: Fighter, x: number, z: number, push: number) {
   const speed = 2 * push / ((slam.duration + 1) * step)
   if (target.path.length) target.velocity.y = 0
   cancelMotion(target)
   target.velocity.x = speed * x
   target.velocity.z = speed * z
   target.pushRemaining = slam.duration
+  if (source.role !== 'Battlemage') return
+  const landing = { ...target, position: { ...target.position }, velocity: { ...target.velocity } }
+  while (landing.pushRemaining) movePushed(landing)
+  source.pursuit = landing.grounded && landing.position.y === target.position.y ? landing.position : undefined
 }
 
-function pushAway(target: Player, center: Vector, yaw: number, push: number) {
+function pushAway(source: Fighter, target: Fighter, center: Vector, yaw: number, push: number) {
   const { x, z } = difference(center, target.position)
   const distance = Math.hypot(x, z)
-  pushInDirection(target, distance ? x / distance : -Math.sin(yaw), distance ? z / distance : -Math.cos(yaw), push)
+  pushInDirection(source, target, distance ? x / distance : -Math.sin(yaw), distance ? z / distance : -Math.cos(yaw), push)
 }
 
 export function withinWave(center: Vector, actor: Player, radius: number) {
@@ -149,7 +153,7 @@ function updateSlam(combat: Combat, caster: Fighter, target: Fighter, yaw: numbe
   wave.hit = true
   if (catchSpell(target)) {
     damage(combat, caster, reversalDamage, 'Arcane Reversal')
-    pushAway(caster, target.position, yaw + Math.PI, slam.push)
+    pushAway(target, caster, target.position, yaw + Math.PI, slam.push)
     return
   }
   const windup = target.hostile && (combat.bot.cue || combat.bot.slamOnArrival)
@@ -163,7 +167,7 @@ function updateSlam(combat: Combat, caster: Fighter, target: Fighter, yaw: numbe
     }
   }
   damage(combat, target, slam.damage, kits.Battlemage.signature)
-  pushAway(target, wave.point, yaw, slam.push)
+  pushAway(caster, target, wave.point, yaw, slam.push)
 }
 
 function resolveShatter(combat: Combat, caster: Fighter, target: Fighter) {
@@ -174,11 +178,11 @@ function resolveShatter(combat: Combat, caster: Fighter, target: Fighter) {
   if (Math.hypot(delta.x, delta.y, delta.z) > shatter.radius || firstHit(origin, delta, caster.solids)) return
   if (catchSpell(target)) {
     damage(combat, caster, reversalDamage, 'Arcane Reversal')
-    pushAway(caster, target.position, wall.yaw + Math.PI, shatter.push)
+    pushAway(target, caster, target.position, wall.yaw + Math.PI, shatter.push)
     return
   }
   damage(combat, target, shatter.damage, kits.Architect.mobility)
-  pushAway(target, wall.point, wall.yaw, shatter.push)
+  pushAway(caster, target, wall.point, wall.yaw, shatter.push)
 }
 
 function impact(combat: Combat, point: Vector) {
@@ -201,8 +205,7 @@ function advanceForceWaves(combat: Combat) {
     const previous = along(wave.origin, wave.direction, wave.distance)
     wave.distance = Math.min(wave.limit, wave.distance + forceWave.speed * step)
     const point = along(wave.origin, wave.direction, wave.distance)
-    const { x, y, z } = difference(chest(caster.position), point)
-    wave.gap = Math.hypot(x, y, z)
+    wave.gap = waveGap(caster, point)
     if (wave.gap > forceWave.maxGap + 1e-8) return false
     if (combat.walls.some(wall => inside(previous, wall)) || firstHit(previous, difference(previous, point), combat.walls)) {
       impact(combat, point)
@@ -211,11 +214,13 @@ function advanceForceWaves(combat: Combat) {
     const depth = waveTargetDepth(wave, target)
     if (depth !== undefined && Math.abs(wave.distance - depth) <= 0.5) {
       if (catchSpell(target)) {
-        Object.assign(wave, launchForceWave(target, returnAim(target, caster), caster, target.hostile))
+        const reflected = launchForceWave(target, returnAim(target, caster), caster, target.hostile)
+        reflected.blocked = wave.blocked
+        Object.assign(wave, reflected)
         return true
       }
       damage(combat, target, forceWave.damage, kits.Battlemage.primary)
-      pushInDirection(target, wave.heading.x, wave.heading.z, forceWave.push)
+      pushInDirection(caster, target, wave.heading.x, wave.heading.z, forceWave.push)
       impact(combat, chest(target.position))
     } else {
       if (wave.distance < wave.limit) return true
@@ -293,7 +298,7 @@ function advanceBolts(combat: Combat, aim?: Aim) {
   const { x, y, z } = player.position
   const wizard = combat.arena === duel ? opponentBounds(player.position) : box(x, y, z, 0.9, 1.8, 0.9)
   const rival = opponentBounds(opponent.position)
-  const contacts = advanceProjectiles(combat.bolts, player.solids, wizard, rival, slamGuard(player), slamGuard(opponent))
+  const contacts = advanceProjectiles(combat, wizard, rival, slamGuard(player), slamGuard(opponent))
   for (const contact of contacts) {
     const { point, shot } = contact
     if (contact.kind !== 'Impact') {
@@ -343,8 +348,6 @@ export function updateCombat(combat: Combat, aim?: Aim) {
   if (combat.clash && ++combat.clash.age * step >= impactDuration) combat.clash = undefined
 
   const action = updateOpponent(combat)
-  followApproach(player, opponent)
-  followApproach(opponent, player)
   if (action?.reverse) reverse(opponent)
   if (action?.primary) queuePrimary(opponent)
   if (action?.slam) queueSlam(opponent)
@@ -355,6 +358,8 @@ export function updateCombat(combat: Combat, aim?: Aim) {
   resolveShatter(combat, opponent, player)
   advanceBolts(combat, aim)
   if (combat.forceWaves.length) advanceForceWaves(combat)
+  followApproach(player, opponent)
+  followApproach(opponent, player)
   castPrimary(combat, player, opponent, aim)
   castPrimary(combat, opponent, player, action?.primary, aim)
   for (const actor of [player, opponent]) {

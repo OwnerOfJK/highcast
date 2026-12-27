@@ -1,6 +1,8 @@
 import type { Box, Vector } from './arena'
 import { firstHit, inside } from './collision'
-import { step } from './movement'
+import type { Combat } from './combat'
+import { along, step } from './movement'
+import { forceWave, waveDepth, waveGap, type ForceWave } from './spells'
 
 export type Projectile = {
   position: Vector
@@ -12,7 +14,7 @@ export type Projectile = {
 }
 type Guard = { center: Vector; radius: number }
 type Contact = { time: number; point: Vector; shot: Projectile } & (
-  { kind: 'Impact'; surface: Box } | { kind: 'Clash'; other: Projectile } | { kind: 'Blocked' }
+  { kind: 'Impact'; surface: Box } | { kind: 'Clash'; other: Projectile } | { kind: 'Blocked'; wave?: ForceWave }
 )
 
 function minus(a: Vector, b: Vector) {
@@ -54,6 +56,24 @@ function block(shot: Projectile, guard: Guard, solids: Box[]): Contact | undefin
   return { kind: 'Blocked', time, point, shot }
 }
 
+function waveBlock(shot: Projectile, wave: ForceWave, combat: Combat): Contact | undefined {
+  if (wave.blocked || wave.hostile === shot.hostile) return
+  const speed = dot(shot.velocity, wave.direction)
+  if (speed >= 0) return
+  const front = along(wave.origin, wave.direction, wave.distance)
+  const time = dot(minus(shot.position, front), wave.direction) / (forceWave.speed - speed)
+  if (time < 0 || time > step) return
+  const point = at(shot, time)
+  const depth = waveDepth(wave, point)
+  if (depth === undefined) return
+  const center = along(wave.origin, wave.direction, depth)
+  const caster = wave.hostile ? combat.opponent : combat.player
+  if (waveGap(caster, center) > forceWave.maxGap + 1e-8) return
+  if (combat.walls.some(wall => inside(front, wall)) || firstHit(front, minus(center, front), combat.walls)) return
+  if (firstHit(center, minus(point, center), caster.solids)) return
+  return { kind: 'Blocked', time, point, shot, wave }
+}
+
 function clash(shot: Projectile, other: Projectile, solids: Box[]): Contact | undefined {
   const time = contactTime(minus(shot.position, other.position), minus(shot.velocity, other.velocity), 0.4)
   if (time === undefined) return
@@ -62,12 +82,18 @@ function clash(shot: Projectile, other: Projectile, solids: Box[]): Contact | un
   return { kind: 'Clash', time, point, shot, other }
 }
 
-export function advanceProjectiles(shots: Projectile[], solids: Box[], wizard: Box, opponent: Box, playerGuard?: Guard, rivalGuard?: Guard) {
+export function advanceProjectiles(combat: Combat, wizard: Box, opponent: Box, playerGuard?: Guard, rivalGuard?: Guard) {
+  const shots = combat.bolts
+  const solids = combat.player.solids
   const contacts: Contact[] = []
   for (const shot of shots) {
     const guard = shot.hostile ? playerGuard : rivalGuard
     if (guard) {
       const hit = block(shot, guard, solids)
+      if (hit) contacts.push(hit)
+    }
+    for (const wave of combat.forceWaves) {
+      const hit = waveBlock(shot, wave, combat)
       if (hit) contacts.push(hit)
     }
     const target = shot.hostile ? wizard : opponent
@@ -98,6 +124,10 @@ export function advanceProjectiles(shots: Projectile[], solids: Box[], wizard: B
   for (const contact of contacts.sort((a, b) => a.time - b.time)) {
     const { shot } = contact
     if (removed.has(shot)) continue
+    if (contact.kind === 'Blocked' && contact.wave) {
+      if (contact.wave.blocked) continue
+      contact.wave.blocked = true
+    }
     if (contact.kind === 'Clash') {
       const { other } = contact
       if (removed.has(other)) continue

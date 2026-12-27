@@ -100,8 +100,9 @@ export function propulsionTarget(player: Player, focus: Focus | undefined, oppon
   }
   if (player.approach) return clearPath(player, player.path) ? vault(player) : undefined
   if (!focus) return
-  const path = approachOpponent(player, opponent)
-  if (path) return { kind: 'opponent', opponent, path }
+  const target = player.pursuit ?? opponent
+  const path = approachOpponent(player, target)
+  if (path) return { kind: 'opponent', opponent: target, path }
 }
 
 export function divePoint(player: Player) {

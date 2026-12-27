@@ -241,7 +241,7 @@ it('returns Force Wave toward its caster without spending a primary cast', () =>
   expect(opponent.health).toBe(88)
 })
 
-it('spends the Shatter wall and repels only the Architect on an impact reversal', () => {
+it('spends the Shatter wall on reversal and lets the Battlemage pursue immediately into Slam', () => {
   const combat = createCombat('Attacking', duel, 'Battlemage', 'Architect', idle)
   const { player, opponent, bot } = combat
   castManifest(combat, opponent, { yaw: Math.PI, distance: 10 })
@@ -255,6 +255,18 @@ it('spends the Shatter wall and repels only the Architect on an impact reversal'
   expect(player.pushRemaining).toBe(0)
   expect(opponent.velocity.z).toBeLessThan(0)
   expect(combat.walls).toHaveLength(0)
+  const pursuit = propulsionTarget(player, 'opponent', opponent.position, { forward: 1, side: 0, yaw: 0 })
+  expect(pursuit?.kind).toBe('opponent')
+  simulate(player, idle, pursuit)
+  updateCombat(combat)
+  for (let i = 0; i < slam.duration; i++) {
+    simulate(player, idle)
+    updateCombat(combat)
+  }
+  expect(player.position.z - opponent.position.z).toBeCloseTo(2.5, 0)
+  queueSlam(player)
+  updateCombat(combat)
+  expect(opponent.health).toBe(90 - slam.damage)
 })
 
 it('allows movement throughout a missed guard and reopens casting after 500 ms', () => {

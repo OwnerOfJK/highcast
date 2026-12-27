@@ -30,6 +30,7 @@ export function createPlayer({ x, y, z }: Vector, arena = courtyard, dummy = fal
     path: [] as Vector[],
     diving: false,
     approach: undefined as { target: Vector; remaining: number } | undefined,
+    pursuit: undefined as Vector | undefined,
   }
 }
 
@@ -133,23 +134,25 @@ export function approachOpponent(player: Player, opponent: Vector, remaining = s
 }
 
 export function followApproach(player: Player, opponent: Player) {
+  if (!opponent.pushRemaining) player.pursuit = undefined
   const lock = player.approach
   if (!lock || lock.remaining <= 0) return
   lock.remaining -= settings.burst * step
-  const movement = difference(lock.target, opponent.position)
-  if (opponent.rollRemaining || opponent.path.length || opponent.pushRemaining || !opponent.grounded ||
-      movement.y || length(movement) > settings.speed * step + 1e-8) {
+  const target = player.pursuit ?? opponent.position
+  const movement = difference(lock.target, target)
+  const unexpected = !player.pursuit && (opponent.pushRemaining || length(movement) > settings.speed * step + 1e-8)
+  if (opponent.rollRemaining || opponent.path.length || !opponent.grounded || movement.y || unexpected) {
     lock.remaining = 0
     return
   }
   if (!movement.x && !movement.z) return
-  const path = approachOpponent(player, opponent.position, lock.remaining)
+  const path = approachOpponent(player, target, lock.remaining)
   if (!path) {
     lock.remaining = 0
     return
   }
   player.path = path
-  lock.target = { ...opponent.position }
+  lock.target = { ...target }
 }
 
 export type LedgeDirection = 'left' | 'right' | 'back'
