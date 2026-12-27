@@ -1,8 +1,8 @@
 import { Euler, Vector3 } from 'three'
 import { expect, it } from 'vitest'
-import { courtyard, courtStarts } from './arena'
+import { courtyard, courtStarts, perch } from './arena'
 import { createCombat, queuePrimary, queueSlam, refillPracticeSpells, updateCombat } from './combat'
-import { markTicks, rechargeTicks, simulate, step } from './movement'
+import { markTicks, simulate, step } from './movement'
 import { chest, scatter } from './spells'
 import { findFocus, propulsionTarget } from './propulsion'
 
@@ -16,9 +16,9 @@ function court(index = 0) {
   const eye = new Vector3(1.12, 0.58, 4.1).applyEuler(rotation).add(player.position)
   eye.y += 1.45
   const aim = { eye, direction: new Vector3(0, 0, -1).applyEuler(rotation), yaw: start.yaw }
-  function burst(forward = 0, side = 0) {
+  function burst(walk = idle) {
     const focus = findFocus(player, aim, enemy.position)
-    simulate(player, idle, propulsionTarget(player, focus, enemy.position, { forward, side, yaw: aim.yaw }))
+    simulate(player, walk, propulsionTarget(player, focus, enemy.position))
   }
   function advance(ticks: number) {
     for (let i = 0; i < ticks; i++) {
@@ -34,36 +34,33 @@ function court(index = 0) {
   return { player, enemy, aim, combat, burst, advance, hitWithScatter }
 }
 
-it('takes the nearest right ledge while aiming at the dummy and keeps the charge at the edge of the court', () => {
-  const { player, burst, advance } = court()
-  burst(0, 1)
-  advance(90)
-  expect(player.position).toEqual({ x: 11, y: 3, z: 4 })
-  expect(player.grounded).toBe(true)
-  burst(1, 1)
-  advance(90)
-  expect(player.position).toEqual({ x: 21, y: 5, z: -2 })
-  advance(rechargeTicks)
-  const charges = player.charges
-  burst(0, 1)
-  expect(player.charges).toBe(charges)
-  expect(player.path).toHaveLength(0)
+it('follows a marked rival while strafing or backing away', () => {
+  for (const walk of [{ ...idle, x: -1 }, { ...idle, x: 1 }, { ...idle, z: 1 }]) {
+    const { player, enemy, burst, advance, hitWithScatter } = court()
+    hitWithScatter()
+    simulate(player, walk)
+    burst(walk)
+    expect(player.approach).toBeDefined()
+    advance(100)
+    expect(player.charges).toBe(1)
+    expect(Math.hypot(player.position.x - enemy.position.x, player.position.z - enemy.position.z)).toBeCloseTo(2.5)
+  }
 })
 
-it('skips a closer rear ledge on A and picks the nearest reachable rear ledge on S', () => {
-  const { player, aim, burst, advance } = court(2)
-  player.position.z = 0
-  aim.yaw = 0
-  aim.direction.set(0, 0, -1)
-  aim.eye.set(0, 2, 4)
-  burst(0, -1)
-  advance(90)
-  expect(player.position).toEqual({ x: -11, y: 6, z: -10 })
-  burst(-1)
-  advance(90)
-  expect(player.position).toEqual({ x: -21, y: 5, z: -2 })
+it('assists a visible corner while moving the other way and spends nothing when aiming wide', () => {
+  const { player, aim, burst, advance } = court()
+  player.position = { x: 11, y: 0, z: 0 }
+  aim.eye.set(11, 2, -2)
+  aim.direction.set(2.15, 1.1, 4).normalize()
+  burst({ ...idle, x: -1 })
+  advance(60)
+  expect(player.position).toEqual(perch(courtyard.platforms[5]))
   expect(player.grounded).toBe(true)
-  expect(player.charges).toBe(0)
+  expect(player.charges).toBe(1)
+  aim.direction.set(0, 1, 0)
+  burst({ ...idle, z: 1 })
+  expect(player.path).toHaveLength(0)
+  expect(player.charges).toBe(1)
 })
 
 it('closes a 10 m gap at dash speed without a jump and keeps pace with walking', () => {
@@ -123,9 +120,7 @@ it('commits to an early Slam on approach and pays both cooldowns on a miss', () 
 
 it('crosses between balconies, dives onto the dummy and keeps an escape charge', () => {
   const { player, combat, burst, advance } = court(1)
-  burst(-1)
-  expect(player.charges).toBe(2)
-  burst()
+  burst({ ...idle, z: 1 })
   advance(98)
   expect(player.position.y).toBe(8)
   queueSlam(player)
@@ -180,7 +175,7 @@ it('lets the second charge vault past a marked opponent after the first spends t
 })
 
 it('expires a hit after 2.5 s even with unlimited charges and keeps ledges available', () => {
-  const { player, combat, burst, advance, hitWithScatter } = court()
+  const { player, combat, aim, burst, advance, hitWithScatter } = court()
   hitWithScatter()
   advance(2.5 / step - 1)
   expect(player.mark).toBe(1)
@@ -188,7 +183,8 @@ it('expires a hit after 2.5 s even with unlimited charges and keeps ledges avail
   refillPracticeSpells(combat)
   burst()
   expect(player.charges).toBe(2)
-  burst(0, -1)
+  aim.direction.copy(perch(courtyard.platforms[4])).sub(aim.eye).normalize()
+  burst()
   expect(player.charges).toBe(1)
   expect(player.path.at(-1)?.x).toBeLessThan(0)
 })

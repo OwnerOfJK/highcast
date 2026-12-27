@@ -13,7 +13,7 @@ const tips = {
 
 const tactics = {
   Architect: 'Right-click to build at the two marks. Shoot your wall to split a spell or press Space to shatter it. Your walls last 8 s.',
-  Battlemage: 'Centre pushes away. Sides push inward. Damage marks a rival for 2.5 s. Press Space to chase the gold seal. A/D + Space picks a side ledge. S + Space goes back.',
+  Battlemage: 'Centre pushes away. Sides push inward. Damage marks a rival for 2.5 s. Aim near a ledge or the gold seal and press Space. You can keep strafing.',
 }
 
 export function setupRoster(onChange: () => void) {

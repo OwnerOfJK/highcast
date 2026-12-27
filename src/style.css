@@ -114,7 +114,6 @@ aside b, #hits, .warning {
 #round small { letter-spacing: 0.15em; text-transform: uppercase; }
 .warning em, #bearing { display: inline-block; font: bold 18px/1 system-ui; vertical-align: middle; }
 #bearing { top: 50%; transform: translateY(-30vh); color: var(--gold); background: #171931c9; padding: 5px; border-radius: 50%; }
-#bearing.ledge { color: var(--aqua); }
 .warning i {
   position: absolute;
   bottom: 0;

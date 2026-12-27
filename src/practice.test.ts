@@ -23,7 +23,7 @@ it('lets the Battlemage pursue the mobile dummy onto a ledge', () => {
   const { player, opponent, advance } = practice('Mobile')
   advance(630)
   player.mark = markTicks
-  const target = propulsionTarget(player, 'opponent', opponent.position, { forward: 1, side: 0, yaw: 0 })
+  const target = propulsionTarget(player, 'opponent', opponent.position)
   expect(target?.kind).toBe('opponent')
   simulate(player, idle, target)
   advance(100)

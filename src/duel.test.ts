@@ -43,8 +43,7 @@ it('lets a short rush connect and reverses an immediate Slam after a longer appr
       const { player, opponent } = combat
       player.mark = markTicks
       player.position.z = opponent.position.z + distance
-      const input = { forward: 1, side: 0, yaw: 0 }
-      const lock = propulsionTarget(player, 'opponent', opponent.position, input)
+      const lock = propulsionTarget(player, 'opponent', opponent.position)
       simulate(player, idle, lock)
       updateCombat(combat)
       for (let i = 0; player.path.length && i < 2 / step; i++) {
@@ -162,16 +161,15 @@ it('blocks a rush and a travelling fan with a new wall without offering a landin
   player.mark = markTicks
   const aim = { eye: chest(player.position), direction: { ...idle, z: -1 }, yaw: 0 }
   const back = { eye: chest(opponent.position), direction: { ...idle, z: 1 }, yaw: Math.PI }
-  const input = { forward: 1, side: 0, yaw: 0 }
   queuePrimary(player)
   updateCombat(combat, aim)
-  simulate(player, idle, propulsionTarget(player, 'opponent', opponent.position, input))
+  simulate(player, idle, propulsionTarget(player, 'opponent', opponent.position))
   expect(player.path.length).toBeGreaterThan(0)
   expect(castManifest(combat, opponent, back)).toBe(true)
   expect(findFocus(player, aim, opponent.position)).toBeUndefined()
-  expect(propulsionTarget(player, combat.walls[0], opponent.position, input)).toBeUndefined()
+  expect(propulsionTarget(player, combat.walls[0], opponent.position)).toBeUndefined()
   expect(scatterTarget(launchScatter(player, aim, opponent), opponent)).toBeUndefined()
-  expect(propulsionTarget(player, 'opponent', opponent.position, input)).toBeUndefined()
+  expect(propulsionTarget(player, 'opponent', opponent.position)).toBeUndefined()
   for (let i = 0; i < 200; i++) {
     simulate(player, idle)
     updateCombat(combat)
@@ -267,7 +265,7 @@ it('spends the Shatter wall on reversal and lets the Battlemage pursue immediate
   expect(player.pushRemaining).toBe(0)
   expect(opponent.velocity.z).toBeLessThan(0)
   expect(combat.walls).toHaveLength(0)
-  const pursuit = propulsionTarget(player, 'opponent', opponent.position, { forward: 1, side: 0, yaw: 0 })
+  const pursuit = propulsionTarget(player, 'opponent', opponent.position)
   expect(pursuit?.kind).toBe('opponent')
   simulate(player, idle, pursuit)
   updateCombat(combat)

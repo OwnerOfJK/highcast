@@ -158,9 +158,8 @@ export function followApproach(player: Player, opponent: Player) {
   lock.target = { ...target }
 }
 
-export type LedgeDirection = 'left' | 'right' | 'back'
 export type BurstTarget =
-  | { kind: 'platform'; path: Vector[]; side?: LedgeDirection }
+  | { kind: 'platform'; path: Vector[] }
   | { kind: 'vault'; path: Vector[] }
   | { kind: 'opponent'; path: Vector[]; opponent: Vector }
 

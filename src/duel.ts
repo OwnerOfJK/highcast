@@ -159,7 +159,7 @@ export function reposition({ opponent, bot, arena }: Combat, flank: boolean) {
   let best: Mobility | undefined
   let bestScore = -Infinity
   for (const platform of arena.platforms) {
-    const lock = propulsionTarget(opponent, platform, target, { forward: 1, side: 0, yaw: 0 })
+    const lock = propulsionTarget(opponent, platform, target)
     if (!lock) continue
     const end = lock.path.at(-1)!
     const travel = Math.hypot(end.x - origin.x, end.z - origin.z)

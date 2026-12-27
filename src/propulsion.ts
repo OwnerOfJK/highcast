@@ -1,10 +1,11 @@
-import { perch, type Box, type Vector } from './arena'
+import { aimDistance, opponentBounds, perch, type Box, type Vector } from './arena'
 import { firstHit } from './collision'
-import { approachOpponent, difference, finishDash, landingPath, settings, vault, type BurstTarget, type LedgeDirection, type Player } from './movement'
+import { along, approachOpponent, difference, finishDash, landingPath, scaled, settings, vault, type BurstTarget, type Player } from './movement'
 import type { Aim } from './spells'
 
 export type Focus = 'opponent' | Box
 export const propulsion = { opponentAngle: 14, ledgeAngle: 10 }
+const axes = ['x', 'y', 'z'] as const
 
 function aboveLedge(position: Vector, { min, max }: Box) {
   return position.y >= max.y && position.x >= min.x && position.x <= max.x &&
@@ -18,6 +19,11 @@ export function inPropulsionRange(player: Player, opponent: Vector) {
 
 export function findFocus(player: Player, { eye, direction }: Aim, opponent: Vector, previous?: Focus): Focus | undefined {
   const { position, arena } = player
+  const rival = opponentBounds(opponent)
+  const direct = firstHit(eye, scaled(direction, aimDistance), [...player.solids, rival], { includeEdges: true })?.box
+  if (direct === rival) return 'opponent'
+  if (direct && arena.platforms.includes(direct) && !aboveLedge(position, direct)) return direct
+
   let best: Focus | undefined
   let bestScore = Infinity
 
@@ -30,7 +36,7 @@ export function findFocus(player: Player, { eye, direction }: Aim, opponent: Vec
     const score = offset - (previous === target ? 3 : 0)
     if (score > angle || score >= bestScore) return
     const hit = firstHit(eye, delta, player.solids)
-    if (hit && hit.box !== target) return
+    if (hit && hit.box !== target && hit.time < 1 - 1e-8) return
     best = target
     bestScore = score
   }
@@ -42,10 +48,25 @@ export function findFocus(player: Player, { eye, direction }: Aim, opponent: Vec
     if (!best) consider('opponent', { ...opponent, y: opponent.y + 2 }, angle)
     if (bestScore <= 3) return best
   }
+
   const ledgeAngle = player.approach ? Math.min(5, propulsion.ledgeAngle) : propulsion.ledgeAngle
+  function considerFace(ledge: Box, depth: number) {
+    if (depth <= 0) return
+    const edge = along(eye, direction, depth)
+    for (const axis of axes) {
+      edge[axis] = Math.max(ledge.min[axis], Math.min(ledge.max[axis], edge[axis]))
+    }
+    consider(ledge, edge, ledgeAngle)
+  }
+
   for (const ledge of arena.platforms) {
     if (aboveLedge(position, ledge)) continue
     consider(ledge, perch(ledge), ledgeAngle)
+    for (const axis of axes) {
+      if (!direction[axis]) continue
+      considerFace(ledge, (ledge.min[axis] - eye[axis]) / direction[axis])
+      considerFace(ledge, (ledge.max[axis] - eye[axis]) / direction[axis])
+    }
   }
   return best
 }
@@ -60,46 +81,15 @@ function clearPath(player: Player, path: Vector[]) {
   return true
 }
 
-function ledgeRoute(player: Player, end: Vector, side?: LedgeDirection): BurstTarget | undefined {
+function ledgeRoute(player: Player, end: Vector): BurstTarget | undefined {
   const current = player.path.at(-1)
   if (current && end.x === current.x && end.y === current.y && end.z === current.z) return
   const path = landingPath(player.position, end, player.obstacles)
-  if (path) return { kind: 'platform', path, side }
+  if (path) return { kind: 'platform', path }
 }
 
-function nearestLedge(player: Player, yaw: number, side: LedgeDirection) {
-  const sin = Math.sin(yaw)
-  const cos = Math.cos(yaw)
-  let nearest: BurstTarget | undefined
-  let bestDistance = Infinity
-  for (const ledge of player.arena.platforms) {
-    if (aboveLedge(player.position, ledge)) continue
-    const end = perch(ledge)
-    const { x, y, z } = difference(player.position, end)
-    const forward = -x * sin - z * cos
-    const right = x * cos - z * sin
-    if (side === 'back') {
-      if (forward >= -1e-8) continue
-    } else {
-      const lateral = side === 'right' ? right : -right
-      if (forward < -1e-8 || lateral <= 1e-8) continue
-    }
-    const distance = Math.hypot(x, y, z)
-    if (distance >= bestDistance) continue
-    const route = ledgeRoute(player, end, side)
-    if (!route) continue
-    nearest = route
-    bestDistance = distance
-  }
-  return nearest
-}
-
-type MovementInput = { forward: number; side: number; yaw: number }
-
-export function propulsionTarget(player: Player, focus: Focus | undefined, opponent: Vector, input: MovementInput): BurstTarget | undefined {
+export function propulsionTarget(player: Player, focus: Focus | undefined, opponent: Vector): BurstTarget | undefined {
   if (!player.charges || player.diving) return
-  if (input.side) return nearestLedge(player, input.yaw, input.side > 0 ? 'right' : 'left')
-  if (input.forward < 0) return nearestLedge(player, input.yaw, 'back')
   if (focus && focus !== 'opponent') {
     if (player.arena.platforms.includes(focus)) return ledgeRoute(player, perch(focus))
     return

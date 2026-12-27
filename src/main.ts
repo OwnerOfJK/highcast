@@ -236,11 +236,9 @@ function opponentHint() {
 
 function movementLock(aim: Aim) {
   if (player.role === 'Architect') return shatterTarget(player, combat.walls, aim)
-  const strafe = Number(keys.has('KeyD')) - Number(keys.has('KeyA'))
-  const forward = Number(keys.has('KeyW')) - Number(keys.has('KeyS'))
   const opponent = combat.opponent.position
-  focus = strafe || forward < 0 ? undefined : findFocus(player, aim, opponent, focus)
-  return propulsionTarget(player, focus, opponent, { forward, side: strafe, yaw: aim.yaw })
+  focus = findFocus(player, aim, opponent, focus)
+  return propulsionTarget(player, focus, opponent)
 }
 
 function walkDirection() {
@@ -269,7 +267,7 @@ function showCharges(actor: Player, diamonds: NodeListOf<HTMLSpanElement>) {
   })
 }
 
-function showRound(ledge?: Vector) {
+function showRound() {
   const { result, opponent, bot } = combat
   const healthLabel = opponent.role + ' · ' + opponent.health + ' HP'
   const threat = opponent.mark ? ' · You’re marked' : ''
@@ -284,10 +282,8 @@ function showRound(ledge?: Vector) {
     if (objective.textContent !== healthLabel + threat) objective.textContent = healthLabel + threat
     showCharges(opponent, rivalPips)
   }
-  const point = ledge ?? (arena === duel ? opponent.position : undefined)
-  const angle = active && point ? view.offscreenDirection(point) : undefined
+  const angle = active && arena === duel ? view.offscreenDirection(opponent.position) : undefined
   bearing.hidden = angle === undefined
-  bearing.classList.toggle('ledge', !!ledge)
   if (angle !== undefined) bearing.style.rotate = angle + 'rad'
   const { cue } = bot
   warning.hidden = !active || !cue
@@ -315,11 +311,7 @@ function signatureLabel(slamAtFeet: boolean) {
 
 function routeLabel(target: Mobility) {
   if (target.kind === 'shatter') return 'Shatter'
-  if (target.kind === 'platform') {
-    if (!target.side) return 'Ledge'
-    if (target.side === 'back') return 'Rear ledge'
-    return target.side === 'right' ? 'Right ledge' : 'Left ledge'
-  }
+  if (target.kind === 'platform') return 'Ledge'
   if (target.kind === 'opponent') return 'Approach'
   return 'Vault'
 }
@@ -377,7 +369,7 @@ function updateHud(aim: ReturnType<typeof view.render>) {
   if (health.textContent !== hp) health.textContent = hp
   life.style.width = player.health / maxHealth * 100 + '%'
   vignette.style.opacity = String(player.hitFlash / damageFlashDuration)
-  showRound(target?.kind === 'platform' && target.side ? target.path.at(-1) : undefined)
+  showRound()
 }
 
 let lastFrame = performance.now()

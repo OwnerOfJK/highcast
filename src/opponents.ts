@@ -69,15 +69,14 @@ function aimAt(actor: Fighter, point: Vector): Aim {
   return { eye, yaw, direction: distance > 0 ? scaled(delta, 1 / distance) : { x: 0, y: 0, z: -1 } }
 }
 
-function rush({ opponent, bot, arena }: Combat, { yaw, visible }: Sight) {
-  const input = { forward: 1, side: 0, yaw }
+function rush({ opponent, bot, arena }: Combat, { visible }: Sight) {
   if (visible) {
-    const approach = propulsionTarget(opponent, 'opponent', bot.lastSeen, input)
+    const approach = propulsionTarget(opponent, 'opponent', bot.lastSeen)
     if (approach) return approach
   }
   if (bot.lastSeen.y <= opponent.position.y) return
   const support = opponentSupport(bot.lastSeen, arena)
-  if (support) return propulsionTarget(opponent, support, bot.lastSeen, input)
+  if (support) return propulsionTarget(opponent, support, bot.lastSeen)
 }
 
 function wallAim(actor: Fighter, point: Vector) {

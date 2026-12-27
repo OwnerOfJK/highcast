@@ -51,17 +51,15 @@ Cover stops each crescent separately. The fan can block one incoming projectile 
 
 Fly at 24 m/s with free camera control. Gold marks a combat destination and mint marks a ledge. An approach follows ordinary steps and anticipates your own knockback, up to 26 m of travel. At maximum range a centre hit can push the opponent beyond Slam range. A dash or drop breaks tracking and leaves you headed for the last destination. Architect walls block flight and cannot be targeted or used as landing surfaces.
 
-| Input | Movement |
-| --- | --- |
-| Space or W + Space | Fly to the aimed ledge or close to about 2.5 m from a marked opponent. Tap Space again during an approach to vault. |
-| A or D + Space | Fly to the nearest reachable ledge on that side, level with you or ahead in the direction the camera faces. Ledges behind you are excluded. A mint arrow points to offscreen landings. If no ledge qualifies, keep the charge. |
-| S + Space | Fly to the nearest reachable ledge behind you, including diagonally behind either shoulder. If none is reachable, keep the charge. |
+Aim at a marked rival or any visible part of a platform and press **Space**. You can strafe or backpedal throughout. WASD only controls walking. Direct aim wins, and a near miss can still lock onto a platform edge. Check the mint marker for the landing point. With no valid route you keep the charge.
+
+An approach stops about 2.5 m from the rival. Tap **Space** again during the approach to vault past them, or aim at a ledge to redirect.
 
 **Right click · Ground Slam.** It deals 32 damage within 3.5 m, interrupts a rival’s windup and pushes the opponent up to 5 m. It blocks incoming projectiles for 150 ms. During any Propulsion it turns your flight straight down and triggers on the first floor or ledge you hit. If you’re already at ground level, you stop and Slam immediately, even halfway through an approach. Wait for the gold circle to hit a nearby opponent. This Comet costs one Propulsion charge and the full 6-second Slam cooldown, even on a miss. You can spend the other charge after landing.
 
 **Countering Shatter.** Watch for the red circle at the Architect’s wall. When **RMB · Interrupt** turns gold, Slam to catch the incoming Architect. If they enter the 3.5 m radius during Slam’s 150 ms guard, even on the impact frame, they take the normal 32 damage and knockback. The targeted wall disappears without exploding. Other walls and cover still block Slam.
 
-**Try it.** At the 13 m start, cast Scatter and press Space when the gold seal appears. Slam on arrival to earn another approach. Try spending the second charge to chase, or save it for a side ledge. Press R to retry and aim just to one side of the dummy to change its landing spot.
+**Try it.** At the 13 m start, cast Scatter and press Space when the gold seal appears. Slam on arrival to earn another approach. Keep strafing and chase with the second charge, or turn and aim at a ledge to escape. Press R to retry and aim just to one side of the dummy to change its landing spot.
 
 ## Architect
 
